@@ -335,13 +335,13 @@ test('offers a retry when reading fails and shows the wait time at the limit', a
   await expect(page.getByRole('heading', { level: 1, name: 'Data Analyst Junior' })).toBeVisible()
 })
 
-test('reading another offer returns to the start and keeps the CV', async ({ page }) => {
+test('adding another offer returns to the start and keeps the CV', async ({ page }) => {
   await mockAnalysis(page)
   await page.goto('/')
   await uploadCv(page)
   await expect(page.getByText(/cv-ana-prueba\.pdf/)).toBeVisible()
   await readOffer(page)
-  await page.getByRole('button', { name: 'Leer otra oferta' }).click()
+  await page.getByRole('button', { name: 'Agregar otra oferta' }).click()
   await expect(page.getByLabel('Enlace de la oferta')).toHaveValue('')
   await expect(page.getByText(/cv-ana-prueba\.pdf/)).toBeVisible()
 })
@@ -427,4 +427,95 @@ test('narrow layout has no horizontal overflow and records a real screenshot', a
     path: `artifacts/inicio-320-${testInfo.project.name}.png`,
     fullPage: true,
   })
+})
+
+async function noOverflowAt320(page: Page) {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(320)
+}
+
+test('the example compares offers without a CV, links or requests', async ({ page }, testInfo) => {
+  let calls = 0
+  await page.route('**/api/analyze', (route) => {
+    calls++
+    return route.abort()
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Ver un ejemplo' }).click()
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toHaveText('Con Power BI pasas de 1 a 3 de 4 ofertas')
+  await expect(title).toBeFocused()
+  await expect(page.getByText('Ana y sus ofertas son inventadas.')).toBeVisible()
+  await expect(page.getByText('Tiene 2 señales de posible estafa. No la contamos.')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2 }).nth(1)).toHaveText('Power BI')
+  await page.screenshot({
+    path: `artifacts/camino-ejemplo-${testInfo.project.name}.png`,
+    fullPage: true,
+  })
+
+  await page.getByRole('checkbox', { name: 'Power BI' }).check()
+  await expect(title).toHaveText('Con Python pasas de 3 a 4 de 4 ofertas')
+  await page.getByRole('button', { name: 'Digitador de datos desde casa' }).click()
+  await expect(page.getByText('Encontramos 2 señales de posible estafa')).toBeVisible()
+  await page.getByRole('button', { name: 'Volver al ejemplo' }).click()
+  await noOverflowAt320(page)
+  await page.screenshot({
+    path: `artifacts/camino-ejemplo-320-${testInfo.project.name}.png`,
+    fullPage: true,
+  })
+
+  await page.getByRole('button', { name: 'Probar con mis ofertas' }).click()
+  await expect(page.getByLabel('Enlace de la oferta')).toHaveValue('')
+  await expect(page.getByText('CV de ejemplo de Ana')).toHaveCount(0)
+  expect(calls).toBe(0)
+})
+
+test('two offers are compared without a CV by marking known skills', async ({ page }, testInfo) => {
+  const offers = [
+    ['Data Analyst Junior', ['SQL', 'Python']],
+    ['Analista BI', ['SQL', 'Power BI']],
+  ] as const
+  const bodies: string[] = []
+  await page.route('**/api/analyze', (route) => {
+    const [title, technical] = offers[bodies.length]
+    bodies.push(route.request().postData() ?? '')
+    return route.fulfill({
+      json: {
+        ...result,
+        input: { type: 'url', originalUrl: `${offerUrl}-${bodies.length}` },
+        offer: { title },
+        requirements: { ...result.requirements, technical, preferred: [] },
+        evidence: technical.map((name) => ({ label: 'Requisito técnico', text: `Pide ${name}.` })),
+      },
+    })
+  })
+  await page.goto('/')
+  await readOffer(page)
+  await expect(page.getByText('¿Sin CV a la mano? Marca lo que ya manejas')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'SQL' }).check()
+  await expect(page.getByText('Tienes 1 de 2 técnicos')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Agregar otra oferta' }).click()
+  await expect(page.getByText('Ya tienes Data Analyst Junior.')).toBeVisible()
+  await page.getByLabel('Enlace de la oferta').fill(`${offerUrl}-2`)
+  await page.getByRole('button', { name: 'Ver mi ruta' }).click()
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toHaveText('Con Python pasas de 0 a 1 de 2 ofertas')
+  await expect(page.getByRole('checkbox', { name: 'SQL' })).toBeChecked()
+  await page.screenshot({
+    path: `artifacts/camino-sin-cv-${testInfo.project.name}.png`,
+    fullPage: true,
+  })
+
+  await page.getByRole('button', { name: 'Borrar lo que marqué' }).click()
+  await expect(title).toHaveText('¿Qué ya manejas?')
+  await page.getByRole('checkbox', { name: 'SQL' }).focus()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('status')).toHaveText('Hoy cumples lo técnico en 0 de 2 ofertas.')
+  await page.getByRole('button', { name: 'Quitar Data Analyst Junior' }).click()
+  await expect(title).toHaveText('Con Power BI pasas de 0 a 1 de 1 oferta')
+  expect(bodies.join(' ')).not.toMatch(/"skills":\[[^\]]/)
+  await noOverflowAt320(page)
 })

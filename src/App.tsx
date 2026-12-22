@@ -1,394 +1,37 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type ReactNode,
-} from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { FiExternalLink } from 'react-icons/fi'
-import { mentionsSkill } from '../shared/skills.mjs'
-import { CvReadError, profileFromSkills, readCvFile, type CvProfile } from './lib/cv'
+import { CvPicker, Logo, Requirement, SkillChecks, Stop } from './components'
+import {
+  cvSkill,
+  evidenceFor,
+  formatList,
+  genericDemonstration,
+  maxOffers,
+  normalizeOfferUrl,
+  offerTitle,
+  offerValue,
+  parseResult,
+  personalDemonstration,
+  quickRead,
+  safeExternalUrl,
+  sourceValidation,
+  type AnalysisResult,
+  type AnalyzeRequest,
+  type SavedOffer,
+} from './lib/analysis'
+import { CvReadError, profileFromSkills, readCvFile, toggleSkill, type CvProfile } from './lib/cv'
+import { demoCv, demoOffers } from './lib/demo'
+import { PathView } from './PathView'
 
-type TargetRoleId =
-  | 'data-analyst'
-  | 'data-engineer'
-  | 'backend-developer'
-  | 'cloud-devops'
-  | 'machine-learning'
-  | 'other'
-
-type AnalyzeRequest = {
-  targetRole: TargetRoleId
-  profile: { level: 'junior'; skills: string[] }
-  url?: string
-  description?: string
-}
-
-type Evidence = { label: string; text: string }
-
-type AnalysisResult = {
-  input: { type: 'url' | 'text'; originalUrl?: string }
-  offer?: { title: string | null }
-  targetRole: { id: TargetRoleId; label: string }
-  requirements: {
-    technical: string[]
-    preferred: string[]
-    level: string | null
-    location: string | null
-    workMode: string | null
-    salary: string | null
-  }
-  alerts?: { id: string; label: string; text: string }[]
-  evidence: Evidence[]
-  limitations: string[]
-}
-
-function isHttpUrl(value: string) {
-  try {
-    return new URL(value).protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-}
-
-function parseResult(value: unknown): AnalysisResult {
-  const result = value as AnalysisResult | null
-  if (
-    !result ||
-    !['url', 'text'].includes(result.input?.type) ||
-    (result.offer !== undefined &&
-      (!result.offer || (result.offer.title !== null && typeof result.offer.title !== 'string'))) ||
-    typeof result.targetRole?.label !== 'string' ||
-    !isStringArray(result.requirements?.technical) ||
-    !isStringArray(result.requirements?.preferred) ||
-    (result.alerts !== undefined &&
-      (!Array.isArray(result.alerts) ||
-        !result.alerts.every(
-          (alert) => typeof alert.label === 'string' && typeof alert.text === 'string',
-        ))) ||
-    !Array.isArray(result.evidence) ||
-    !result.evidence.every(
-      (evidence) => typeof evidence.label === 'string' && typeof evidence.text === 'string',
-    ) ||
-    !isStringArray(result.limitations)
-  ) {
-    throw new Error('Recibimos una respuesta inesperada. Vuelve a intentarlo.')
-  }
-  return result
-}
-
-function safeExternalUrl(value: string | undefined) {
-  return value && isHttpUrl(value) ? value : null
-}
-
-function sourceValidation(url: string, description: string) {
-  const hasUrl = Boolean(url.trim())
-  const hasDescription = Boolean(description.trim())
-  if (hasUrl && hasDescription) return 'Usa solo una fuente: enlace o descripción.'
-  if (!hasUrl && !hasDescription)
-    return 'Agrega un enlace público o pega la descripción de la oferta.'
-  if (hasUrl && !isHttpUrl(url.trim())) return 'Usa un enlace HTTPS público válido.'
-  if (hasUrl) {
-    const parsed = new URL(url.trim())
-    if (
-      /(^|\.)linkedin\.com$/i.test(parsed.hostname) &&
-      /\/jobs\/search-results(?:\/|$)/i.test(parsed.pathname)
-    ) {
-      const currentJobId = parsed.searchParams.get('currentJobId')?.trim() || ''
-      if (!/^\d+$/.test(currentJobId))
-        return 'Ese enlace es una búsqueda de LinkedIn. Abre una oferta individual o pega su descripción.'
-    }
-  }
-  return ''
-}
-
-function normalizeOfferUrl(value: string) {
-  const parsed = new URL(value)
-  if (
-    /(^|\.)linkedin\.com$/i.test(parsed.hostname) &&
-    /\/jobs\/search-results(?:\/|$)/i.test(parsed.pathname)
-  ) {
-    const currentJobId = parsed.searchParams.get('currentJobId')?.trim() || ''
-    if (/^\d+$/.test(currentJobId))
-      return new URL(`/jobs/view/${currentJobId}`, parsed.origin).toString()
-  }
-  return value
-}
-
-function formatList(values: string[]) {
-  if (values.length < 2) return values[0] || ''
-  if (values.length === 2) return `${values[0]} y ${values[1]}`
-  return `${values.slice(0, -1).join(', ')} y ${values[values.length - 1]}`
-}
-
-function offerTitle(result: AnalysisResult) {
-  return (
-    result.offer?.title ||
-    (result.input.type === 'url' ? 'Oferta leída desde el enlace' : 'Descripción pegada por ti')
-  )
-}
-
-function careerDirection(result: AnalysisResult) {
-  const context = `${offerTitle(result)} ${result.targetRole.label}`.toLocaleLowerCase('es-PE')
-  if (
-    /(?:datos|data)/.test(context) &&
-    /(?:inteligencia artificial|machine learning|\bia\b|\bml\b)/.test(context)
-  )
-    return 'datos e IA'
-  if (/(?:datos|data|anal[ií]tica|analytics|business intelligence|\bbi\b)/.test(context))
-    return 'datos y analítica'
-  if (/(?:backend|desarrollador|desarrollo|developer|software)/.test(context))
-    return 'desarrollo de software'
-  if (/(?:cloud|devops|infraestructura)/.test(context)) return 'cloud y DevOps'
-  if (/(?:inteligencia artificial|machine learning|\bia\b|\bml\b)/.test(context))
-    return 'IA y machine learning'
-  return null
-}
-
-function isEntryLevel(result: AnalysisResult) {
-  return /practicante|internship|junior/i.test(result.requirements.level || '')
-}
-
-function quickRead(result: AnalysisResult) {
-  const direction = careerDirection(result)
-  const technical = result.requirements.technical.slice(0, 3)
-  const opening = direction
-    ? isEntryLevel(result)
-      ? `Una oportunidad de entrada en ${direction}`
-      : `Una oferta orientada a ${direction}`
-    : isEntryLevel(result)
-      ? 'Una oportunidad de entrada para ganar experiencia aplicada'
-      : 'Una oferta para sumar experiencia práctica'
-  return technical.length
-    ? `${opening}, que menciona ${formatList(technical)}.`
-    : `${opening}. El texto disponible no detalla tecnologías suficientes para valorar el trabajo técnico.`
-}
-
-function offerValue(result: AnalysisResult) {
-  const technical = result.requirements.technical.length
-  const preferred = result.requirements.preferred.length
-  if (preferred)
-    return `Separa ${preferred === 1 ? 'una habilidad deseable' : `${preferred} habilidades deseables`} de lo esencial, así sabes qué priorizar.`
-  if (technical > 1)
-    return `Combina ${technical} herramientas en un mismo puesto. Pregunta cómo se usan juntas en el trabajo diario.`
-  if (technical === 1) return 'Se centra en una herramienta concreta que podrás explorar a fondo.'
-  return 'El texto permite ubicar el puesto, aunque faltan detalles para valorar qué experiencia ofrece.'
-}
-
-function evidenceFor(name: string, evidence: Evidence[]) {
-  return evidence.find((item) => mentionsSkill(name, item.text))?.text ?? null
-}
-
-function cvSkill(name: string, cv: CvProfile | null) {
-  return cv?.skills.find((skill) => skill.name === name) ?? null
-}
-
-function genericDemonstration(result: AnalysisResult) {
-  const technical = result.requirements.technical.slice(0, 2)
-  return technical.length
-    ? `Si ya trabajaste con ${formatList(technical)}, destácalo en tu postulación y ten en mente alguna tarea o proyecto por si te preguntan.`
-    : 'Destaca la experiencia que más se relacione con el puesto y pregunta qué tareas asumirías al empezar.'
-}
-
-function personalDemonstration(result: AnalysisResult, cv: CvProfile) {
-  const { technical } = result.requirements
-  const owned = technical.map((name) => cvSkill(name, cv)).filter((skill) => skill !== null)
-  const names = owned.slice(0, 3).map((skill) => skill.name)
-  if (!owned.length)
-    return 'Tu CV no menciona lo que piden. Destaca la experiencia más cercana que tengas y qué te interesa aprender.'
-  if (cv.source === 'manual')
-    return `Ya indicaste ${formatList(names.slice(0, 2))}. Si te preguntan, ten en mente alguna tarea o proyecto donde hayas trabajado con eso.`
-  const coverage = (line: string) => technical.filter((name) => mentionsSkill(name, line))
-  const best = owned
-    .flatMap((skill) => (skill.example && skill.line ? [skill.line] : []))
-    .sort((first, second) => coverage(second).length - coverage(first).length)[0]
-  return best
-    ? `Tu mejor ejemplo es «${best}». Conecta con ${formatList(coverage(best))}, así que puedes usarlo si te preguntan por tu experiencia.`
-    : `Tu CV ya menciona ${formatList(names)}. Si te preguntan, ten en mente alguna tarea o proyecto donde hayas trabajado con eso.`
-}
-
-function Logo() {
-  return (
-    <a className="brand" href="/" aria-label="Ir al inicio de GrowPath">
-      <img src="/gpath-mark.svg" alt="" width="34" height="34" />
-      <span className="brand-name">GrowPath</span>
-    </a>
-  )
-}
-
-function CvPicker({
-  id,
-  cv,
-  reading,
-  error,
-  onFile,
-  onSkills,
-  onRemove,
-}: {
-  id: string
-  cv: CvProfile | null
-  reading: boolean
-  error: string
-  onFile: (file: File) => void
-  onSkills: (value: string) => void
-  onRemove: () => void
-}) {
-  const [writing, setWriting] = useState(false)
-  const [skills, setSkills] = useState('')
-
-  if (cv)
-    return (
-      <div className="cv-loaded">
-        <span className="cv-name">{cv.label}</span>
-        <button className="ghost-action" type="button" onClick={onRemove}>
-          Quitar
-        </button>
-      </div>
-    )
-
-  return (
-    <div className="cv-picker">
-      <input
-        className="visually-hidden"
-        id={id}
-        type="file"
-        accept="application/pdf,.pdf"
-        disabled={reading}
-        onChange={(event: ChangeEvent<HTMLInputElement>) => {
-          const file = event.target.files?.[0]
-          event.target.value = ''
-          if (file) onFile(file)
-        }}
-      />
-      <label className="cv-drop" htmlFor={id}>
-        {reading ? 'Leyendo tu CV…' : 'Elegir PDF'}
-      </label>
-      <button
-        className="text-action"
-        type="button"
-        disabled={reading}
-        onClick={() => setWriting((visible) => !visible)}
-      >
-        {writing ? 'Ocultar' : 'Prefiero escribir mis habilidades'}
-      </button>
-      {writing && (
-        <div className="cv-skills">
-          <label htmlFor={`${id}-skills`}>Tus habilidades, separadas por comas</label>
-          <div className="input-row">
-            <input
-              id={`${id}-skills`}
-              value={skills}
-              placeholder="SQL, Excel, Python"
-              onChange={(event) => setSkills(event.target.value)}
-            />
-            <button
-              className="ghost-action"
-              type="button"
-              disabled={!skills.trim()}
-              onClick={() => onSkills(skills)}
-            >
-              Usar
-            </button>
-          </div>
-        </div>
-      )}
-      {error && (
-        <p className="cv-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function Requirement({
-  name,
-  kind,
-  quote,
-  cv,
-  open,
-  onToggle,
-}: {
-  name: string
-  kind: string
-  quote: string | null
-  cv: CvProfile | null
-  open: boolean
-  onToggle: () => void
-}) {
-  const owned = cvSkill(name, cv)
-  return (
-    <li className="requirement">
-      <button aria-expanded={open} type="button" onClick={onToggle}>
-        <span className="requirement-name">
-          {name} <small>{kind}</small>
-        </span>
-        {cv ? (
-          <span className={`status ${owned ? 'has' : 'missing'}`}>
-            <span aria-hidden="true">{owned ? '✓ ' : '○ '}</span>
-            {owned ? 'Lo tienes' : 'Te falta'}
-          </span>
-        ) : (
-          <span className="see-quote">{open ? 'Ocultar cita' : 'Ver cita'}</span>
-        )}
-      </button>
-      {open && (
-        <div className="requirement-quotes">
-          <p>
-            <strong>En la oferta:</strong>{' '}
-            {quote ? <mark>{quote}</mark> : 'Detectado en el texto, sin cita disponible.'}
-          </p>
-          {cv && (
-            <p>
-              <strong>{cv.source === 'pdf' ? 'En tu CV:' : 'Tus habilidades:'}</strong>{' '}
-              {!owned ? 'no lo encontramos.' : (owned.line ?? 'lo indicaste tú.')}
-            </p>
-          )}
-        </div>
-      )}
-    </li>
-  )
-}
-
-function Stop({
-  number,
-  title,
-  aside,
-  last = false,
-  children,
-}: {
-  number: number
-  title: string
-  aside?: string
-  last?: boolean
-  children: ReactNode
-}) {
-  return (
-    <li className={`stop ${last ? 'last' : ''}`}>
-      <div className="stop-rail" aria-hidden="true">
-        <span>{number}</span>
-      </div>
-      <section className="stop-body" aria-labelledby={`stop-${number}`}>
-        <div className="stop-heading">
-          <h2 id={`stop-${number}`}>{title}</h2>
-          {aside && <span>{aside}</span>}
-        </div>
-        {children}
-      </section>
-    </li>
-  )
-}
+type View = 'home' | 'path' | { offer: number }
 
 export default function App() {
   const [url, setUrl] = useState('')
   const [description, setDescription] = useState('')
   const [showManualDescription, setShowManualDescription] = useState(false)
-  const [result, setResult] = useState<AnalysisResult | null>(null)
+  const [offers, setOffers] = useState<SavedOffer[]>([])
+  const [view, setView] = useState<View>('home')
+  const [demo, setDemo] = useState(false)
   const [lastRequest, setLastRequest] = useState<AnalyzeRequest | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -397,10 +40,18 @@ export default function App() {
   const [cvError, setCvError] = useState('')
   const [openRequirement, setOpenRequirement] = useState<string | null>(null)
   const request = useRef<AbortController | null>(null)
+  const nextOfferId = useRef(1)
+  const ownCv = useRef<CvProfile | null>(null)
   const routeTitle = useRef<HTMLHeadingElement | null>(null)
 
+  const shownOffers = demo ? demoOffers : offers
+  const result =
+    typeof view === 'object'
+      ? (shownOffers.find(({ id }) => id === view.offer)?.result ?? null)
+      : null
+  const isFull = offers.length >= maxOffers
   const validation = sourceValidation(url, description)
-  const canSubmit = !loading && !cvReading && !validation
+  const canSubmit = !loading && !cvReading && !validation && !isFull
   const hasUrl = Boolean(url.trim())
   const hasDescription = Boolean(description.trim())
   const sourceWarning = (hasUrl || hasDescription) && validation ? validation : ''
@@ -408,8 +59,8 @@ export default function App() {
   useEffect(() => () => request.current?.abort(), [])
 
   useEffect(() => {
-    if (result) routeTitle.current?.focus()
-  }, [result])
+    if (view !== 'home') routeTitle.current?.focus()
+  }, [view])
 
   async function addCvFile(file: File) {
     setCvReading(true)
@@ -474,11 +125,47 @@ export default function App() {
     const remaining = 900 - (performance.now() - startedAt)
     if (remaining > 0) await new Promise((resolve) => window.setTimeout(resolve, remaining))
     if (request.current !== controller) return
-    if (payload) {
-      setResult(payload)
-      setOpenRequirement(payload.requirements.technical[0] ?? null)
-    } else setError(message)
+    if (payload) saveOffer(payload)
+    else setError(message)
     setLoading(false)
+  }
+
+  /** The first offer opens its own route. From the second one, they are compared. */
+  function saveOffer(result: AnalysisResult) {
+    const { originalUrl } = result.input
+    const others = offers.filter(
+      (offer) => !originalUrl || offer.result.input.originalUrl !== originalUrl,
+    )
+    const saved = { id: nextOfferId.current++, result }
+    setOffers([...others, saved])
+    clearForm()
+    if (others.length) setView('path')
+    else openOffer(saved)
+  }
+
+  function openOffer({ id, result }: SavedOffer) {
+    setOpenRequirement(result.requirements.technical[0] ?? null)
+    setView({ offer: id })
+  }
+
+  function removeOffer(id: number) {
+    const remaining = offers.filter((offer) => offer.id !== id)
+    setOffers(remaining)
+    if (!remaining.length) setView('home')
+  }
+
+  function startDemo() {
+    ownCv.current = cv
+    setCv(demoCv)
+    setCvError('')
+    setDemo(true)
+    setView('path')
+  }
+
+  function exitDemo() {
+    setCv(ownCv.current)
+    setDemo(false)
+    setView('home')
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -496,14 +183,18 @@ export default function App() {
     )
   }
 
-  function readAnotherOffer() {
-    request.current?.abort()
+  function clearForm() {
     setUrl('')
     setDescription('')
     setShowManualDescription(false)
-    setResult(null)
     setLastRequest(null)
     setError('')
+  }
+
+  function readAnotherOffer() {
+    request.current?.abort()
+    clearForm()
+    setView('home')
   }
 
   function updateSource(kind: 'url' | 'description', value: string) {
@@ -540,6 +231,29 @@ export default function App() {
       </div>
     )
 
+  if (view === 'path')
+    return (
+      <PathView
+        offers={shownOffers}
+        cv={cv}
+        demo={demo}
+        reading={cvReading}
+        cvError={cvError}
+        titleRef={routeTitle}
+        onFile={addCvFile}
+        onSkills={addSkills}
+        onToggle={(name) => setCv((current) => toggleSkill(current, name))}
+        onClearCv={() => setCv(null)}
+        onOpen={(id) => {
+          const offer = shownOffers.find((item) => item.id === id)
+          if (offer) openOffer(offer)
+        }}
+        onRemove={removeOffer}
+        onAdd={readAnotherOffer}
+        onExitDemo={exitDemo}
+      />
+    )
+
   if (result) {
     const facts = [
       result.requirements.level,
@@ -565,9 +279,15 @@ export default function App() {
           <div className="band-inner">
             <header className="topbar">
               <Logo />
-              <button className="ghost-action" type="button" onClick={readAnotherOffer}>
-                Leer otra oferta
-              </button>
+              {shownOffers.length > 1 ? (
+                <button className="ghost-action" type="button" onClick={() => setView('path')}>
+                  {demo ? 'Volver al ejemplo' : 'Volver a mi camino'}
+                </button>
+              ) : (
+                <button className="ghost-action" type="button" onClick={readAnotherOffer}>
+                  Agregar otra oferta
+                </button>
+              )}
             </header>
             <div className="route-title">
               <h1 ref={routeTitle} tabIndex={-1}>
@@ -578,12 +298,16 @@ export default function App() {
             {cv && (
               <div className="cv-strip">
                 <span>
-                  Comparado con <strong>{cv.label}</strong>. Se borra al cerrar o recargar esta
-                  pestaña.
+                  Comparado con <strong>{cv.label}</strong>.{' '}
+                  {demo
+                    ? 'Ana y sus ofertas son inventadas.'
+                    : 'Se borra al cerrar o recargar esta pestaña.'}
                 </span>
-                <button className="text-action" type="button" onClick={() => setCv(null)}>
-                  Borrar mi CV ahora
-                </button>
+                {!demo && (
+                  <button className="text-action" type="button" onClick={() => setCv(null)}>
+                    {cv.source === 'pdf' ? 'Borrar mi CV ahora' : 'Borrar lo que marqué'}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -591,7 +315,7 @@ export default function App() {
 
         <main className="route">
           <ol className="stops">
-            <Stop number={1} title="¿Es confiable?">
+            <Stop id="stop-1" number={1} title="¿Es confiable?">
               {alerts.length ? (
                 <div className="alerts">
                   <p className="alerts-title">
@@ -620,6 +344,7 @@ export default function App() {
             </Stop>
 
             <Stop
+              id="stop-2"
               number={2}
               title="Lo que piden"
               aside={
@@ -649,7 +374,15 @@ export default function App() {
               )}
             </Stop>
 
-            <Stop number={3} title="Lo que te falta">
+            <Stop id="stop-3" number={3} title="Lo que te falta">
+              {rows.length > 0 && cv?.source !== 'pdf' && (
+                <SkillChecks
+                  legend={cv ? 'Lo que marcaste' : '¿Sin CV a la mano? Marca lo que ya manejas'}
+                  skills={rows.map(({ name }) => name)}
+                  cv={cv}
+                  onToggle={(name) => setCv((current) => toggleSkill(current, name))}
+                />
+              )}
               {cv ? (
                 missingTechnical.length || missingPreferred.length ? (
                   <ul className="plain-list">
@@ -691,11 +424,11 @@ export default function App() {
               )}
             </Stop>
 
-            <Stop number={4} title="Qué destacar">
+            <Stop id="stop-4" number={4} title="Qué destacar">
               <p>{cv ? personalDemonstration(result, cv) : genericDemonstration(result)}</p>
             </Stop>
 
-            <Stop number={5} title="Postula" last>
+            <Stop id="stop-5" number={5} title="Postula" last>
               {originalUrl ? (
                 <a className="primary-link" href={originalUrl} target="_blank" rel="noreferrer">
                   Ver oferta original <FiExternalLink aria-hidden="true" />
@@ -745,7 +478,25 @@ export default function App() {
             <Logo />
             <span className="brand-product">Ruta para postular</span>
           </header>
-          <h1>¿Vas a postular? Pega la oferta.</h1>
+          <h1>
+            {offers.length ? 'Pega otra oferta y compáralas.' : '¿Vas a postular? Pega la oferta.'}
+          </h1>
+          {offers.length > 0 && (
+            <div className="cv-strip">
+              <span>
+                Ya tienes{' '}
+                <strong>{formatList(offers.map((offer) => offerTitle(offer.result)))}</strong>
+                {isFull && `. Llegaste al máximo de ${maxOffers}: quita una para agregar otra`}.
+              </span>
+              <button
+                className="text-action"
+                type="button"
+                onClick={() => (offers.length > 1 ? setView('path') : openOffer(offers[0]))}
+              >
+                {offers.length > 1 ? 'Ver mi camino' : 'Volver a la oferta'}
+              </button>
+            </div>
+          )}
           <form className="home-form" onSubmit={submit}>
             <div className="field">
               <label htmlFor="offer-url">Enlace de la oferta</label>
@@ -806,6 +557,9 @@ export default function App() {
                 Se lee en tu navegador y no se envía a nuestro servidor. Se borra al cerrar o
                 recargar esta pestaña. PDF de hasta 2 MB.
               </p>
+              <p className="field-note">
+                ¿No lo tienes a la mano? Sigue sin él: luego marcas lo que ya manejas.
+              </p>
             </div>
 
             {error && (
@@ -823,9 +577,16 @@ export default function App() {
               </div>
             )}
 
-            <button className="primary-action" disabled={!canSubmit} type="submit">
-              Ver mi ruta
-            </button>
+            <div className="form-actions">
+              <button className="primary-action" disabled={!canSubmit} type="submit">
+                Ver mi ruta
+              </button>
+              {!offers.length && (
+                <button className="ghost-action" type="button" onClick={startDemo}>
+                  Ver un ejemplo
+                </button>
+              )}
+            </div>
           </form>
         </div>
       </section>
@@ -839,6 +600,10 @@ export default function App() {
           <li>Qué destacar</li>
           <li>Postula</li>
         </ol>
+        <p>
+          Con dos ofertas o más, hasta {maxOffers}, también verás qué habilidad te conviene aprender
+          primero.
+        </p>
       </main>
     </div>
   )
