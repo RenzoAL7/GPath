@@ -87,7 +87,7 @@ async function compareFiveOffers(page: Page) {
     if (index) await page.getByRole('button', { name: 'Agregar otra oferta' }).click()
     await page.getByRole('button', { name: '¿El enlace no abre? Pega la descripción.' }).click()
     await page.getByLabel('Descripción de la oferta').fill(description)
-    await page.getByRole('button', { name: 'Empezar' }).click()
+    await page.getByRole('button', { name: 'Revisar oferta' }).click()
     await expect(page.locator('.route-band')).toBeVisible()
   }
 }
@@ -109,7 +109,7 @@ async function mockCoach(page: Page, review?: { comment: string; followUp: strin
 
 async function readOffer(page: Page) {
   await page.getByLabel('Puesto o enlace de la oferta').fill(offerUrl)
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Data Analyst Junior' })).toBeVisible()
 }
 
@@ -120,14 +120,14 @@ test('starts with the offer, an optional CV and a keyboard-visible focus', async
   await expect(page.locator('.brand')).toHaveCSS('outline-style', 'solid')
   await expect(page).toHaveTitle('GrowPath — Ruta para postular')
   await expect(
-    page.getByRole('heading', { name: 'Practica tu entrevista y mejora cada respuesta.' }),
+    page.getByRole('heading', { name: 'Simula tu entrevista y mejora cada respuesta.' }),
   ).toBeVisible()
   await expect(page.getByText(/no se envía a nuestro servidor/)).toBeVisible()
   await expect(page.getByLabel('Descripción de la oferta')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Prefiero escribir mis habilidades' })).toHaveCount(
     0,
   )
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Simular entrevista' }).click()
   await expect(page.getByRole('alert')).toHaveText(
     'Escribe un puesto, por ejemplo cajero, o pega el enlace de una oferta.',
   )
@@ -142,7 +142,7 @@ test('the real API turns a pasted offer into the five-stop route', async ({ page
     .fill(
       'Buscamos Data Analyst Junior con Python y SQL. Trabajo remoto para Perú. Salario: S/ 3,000.',
     )
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   for (const name of ['¿Es confiable?', 'Lo que piden', 'Lo que te falta', 'Qué destacar']) {
     await expect(page.getByRole('heading', { name })).toBeVisible()
   }
@@ -332,7 +332,7 @@ test('uses one source at a time and turns a LinkedIn search into an offer', asyn
   await expect(page.getByLabel('Puesto o enlace de la oferta')).toHaveValue(
     /currentJobId=4463490846$/,
   )
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Data Analyst Junior' })).toBeVisible()
 })
 
@@ -348,7 +348,7 @@ test('accepts the LinkedIn links from the recommended list and emails', async ({
   ]) {
     await page.goto('/')
     await page.getByLabel('Puesto o enlace de la oferta').fill(link)
-    await page.getByRole('button', { name: 'Empezar' }).click()
+    await page.getByRole('button', { name: 'Revisar oferta' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'Data Analyst Junior' })).toBeVisible()
   }
   expect(urls).toEqual([
@@ -363,7 +363,7 @@ test('explains when a LinkedIn URL is only a search without a selected offer', a
     .getByLabel('Puesto o enlace de la oferta')
     .fill('https://www.linkedin.com/jobs/search-results/?keywords=data%20engineer')
   await expect(page.getByText(/Ese enlace es una búsqueda de LinkedIn/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Empezar' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Revisar oferta' })).toBeDisabled()
 })
 
 test('keeps the loading state visible while a request is pending', async ({ page }) => {
@@ -378,7 +378,7 @@ test('keeps the loading state visible while a request is pending', async ({ page
   await page.goto('/')
   await page.getByLabel('Puesto o enlace de la oferta').fill(offerUrl)
   const startedAt = Date.now()
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   await expect(page.getByRole('status')).toContainText('Estamos armando tu ruta')
   await expect(page.getByLabel('Progreso del análisis')).toContainText('Leyendo la oferta')
   release?.()
@@ -403,7 +403,7 @@ test('offers a retry when reading fails and shows the wait time at the limit', a
   })
   await page.goto('/')
   await page.getByLabel('Puesto o enlace de la oferta').fill(offerUrl)
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   await expect(page.getByRole('alert')).toContainText('No pudimos analizar la oferta')
   await page.getByRole('button', { name: 'Reintentar lectura' }).click()
   await expect(page.getByRole('alert')).toContainText('Espera 42 segundos')
@@ -481,7 +481,7 @@ test('the CV picker and the requirements work from the keyboard', async ({ page 
   await page.keyboard.press('Tab')
   await expect(page.locator('#home-cv')).toBeFocused()
   await expect(page.locator('.cv-drop')).toHaveCSS('outline-style', 'solid')
-  await page.getByRole('button', { name: 'Empezar' }).focus()
+  await page.getByRole('button', { name: 'Revisar oferta' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Data Analyst Junior' })).toBeFocused()
   const sql = page.getByRole('button', { name: /SQL/ })
@@ -564,7 +564,7 @@ test('five pasted offers say where to apply first and what to learn', async ({
   await expect(rows.nth(1)).toContainText('Postula y prepara Power BI.')
   await expect(rows.last()).toContainText('No postules. Posible estafa: pide un pago')
   await expect(
-    page.getByRole('button', { name: 'Practicar la entrevista de Digitador de datos desde casa' }),
+    page.getByRole('button', { name: 'Simular entrevista de Digitador de datos desde casa' }),
   ).toHaveCount(0)
   await page.screenshot({
     path: `artifacts/camino-${testInfo.project.name}.png`,
@@ -575,7 +575,7 @@ test('five pasted offers say where to apply first and what to learn', async ({
   await expect(title).toHaveText('Con Python pasas de 3 a 4 de 4 ofertas')
   await page.getByRole('button', { name: 'Digitador de datos desde casa', exact: true }).click()
   await expect(page.getByText('Encontramos 2 señales de posible estafa')).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Practicar/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^(Simular|Practicar)/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Volver a mi camino' }).click()
   await noOverflowAt320(page)
   await page.screenshot({
@@ -599,7 +599,7 @@ test('the real API shows degree, term and language even without technical requir
         'Inglés intermedio a avanzado.',
       ].join('\n'),
     )
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   const study = page.getByRole('button', { name: /Administración, Economía o afines Carrera/ })
   await expect(study).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('mark')).toHaveText(
@@ -663,12 +663,15 @@ test('a job title is enough to practice, improve an answer and see the change', 
     followUp: '¿Cómo atendieron con una persona menos?',
   })
   await page.goto('/')
+  await expect(page.getByText('Una IA lee tu respuesta, te dice qué faltó')).toBeVisible()
   await page.getByLabel('Puesto o enlace de la oferta').fill('cajero')
+  await expect(page.getByRole('button', { name: 'Simular entrevista' })).toBeEnabled()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
   await expect(page.getByText('Cajero', { exact: true })).toBeVisible()
+  await expect(page.getByText('Con comentarios de una IA')).toBeVisible()
   await expect(page.getByText('Pregunta 1 de 4 · Para empezar')).toBeVisible()
-  await expect(page.getByText(/Va a nuestro servidor solo para comentarla/)).toBeVisible()
+  await expect(page.getByText(/La lee una IA en nuestro servidor/)).toBeVisible()
   await expect(page.getByText(/La oferta dice/)).toHaveCount(0)
 
   await page.getByRole('button', { name: 'No sé qué responder' }).click()
@@ -684,7 +687,8 @@ test('a job title is enough to practice, improve an answer and see the change', 
   await expect(question).toBeFocused()
   const first = 'En el colegio hicimos una feria y uno no vino.'
   await page.getByLabel('Tu respuesta').fill(first)
-  await page.getByRole('button', { name: 'Revisar mi respuesta' }).click()
+  await page.getByRole('button', { name: 'Enviar a la IA' }).click()
+  await expect(page.getByRole('heading', { name: 'Comentario de la IA' })).toBeFocused()
   await expect(page.getByText('No dijiste qué hiciste tú.')).toBeVisible()
   await expect(page.getByText(/¿Cómo atendieron con una persona menos\?/)).toBeVisible()
   await expect(page.getByText('Lo escribió una IA y puede equivocarse.')).toBeVisible()
@@ -736,12 +740,13 @@ test('a job title is enough to practice, improve an answer and see the change', 
 
 test('without the model the practice keeps every answer in the tab', async ({ page }) => {
   const bodies = await mockCoach(page)
+  await page.goto('/')
+  await expect(page.getByText('Respondes, ves qué faltó y lo intentas otra vez.')).toBeVisible()
   await compareFiveOffers(page)
-  await page
-    .getByRole('button', { name: 'Practicar la entrevista de Analista de datos junior' })
-    .click()
+  await page.getByRole('button', { name: 'Simular entrevista de Analista de datos junior' }).click()
   await expect(page.getByText('Analista de datos junior', { exact: true })).toBeVisible()
   await expect(page.getByText('No sale de esta pestaña.')).toBeVisible()
+  await expect(page.getByText(/\bIA\b/)).toHaveCount(0)
   const question = page.getByRole('heading', { level: 2 }).first()
   await page.getByLabel('Tu respuesta').fill('Me gustan los datos.')
   await page.getByRole('button', { name: 'Revisar mi respuesta' }).click()
@@ -770,14 +775,18 @@ test('the server never learns from the practice what the CV lacks', async ({ pag
   await uploadCv(page)
   await expect(page.getByText(/cv-ana-prueba\.pdf/)).toBeVisible()
   await readOffer(page)
-  await page.getByRole('button', { name: 'Practicar la entrevista', exact: true }).click()
+  const panel = page.getByRole('region', { name: 'Simular la entrevista' })
+  await expect(panel).toContainText('Te podrían preguntar')
+  await expect(panel).toContainText('Una IA lee tu respuesta')
+  await expect(panel.getByRole('heading')).toHaveText(/\?$|\.$/)
+  await panel.getByRole('button', { name: 'Simular entrevista' }).click()
   for (let index = 0; index < 3; index++) {
     await page.getByRole('button', { name: 'No sé qué responder' }).click()
     await page.getByRole('button', { name: 'Saltar' }).click()
   }
   await expect(page.getByRole('heading', { name: /Airflow y no lo vemos en tu CV/ })).toBeVisible()
   await page.getByLabel('Tu respuesta').fill('Lo aprendería en un curso.')
-  await page.getByRole('button', { name: 'Revisar mi respuesta' }).click()
+  await page.getByRole('button', { name: 'Enviar a la IA' }).click()
   await expect(page.getByText('Dijiste que lo aprenderías pronto.')).toBeVisible()
   expect(JSON.stringify(bodies)).not.toMatch(/CV|ventas|Automatizacion/)
 })
@@ -790,10 +799,10 @@ test('a failed comment leaves the written guide', async ({ page }) => {
   )
   await page.goto('/')
   await page.getByLabel('Puesto o enlace de la oferta').fill('mozo')
-  await page.getByRole('button', { name: 'Empezar' }).click()
-  await expect(page.getByText(/Va a nuestro servidor/)).toBeVisible()
+  await page.getByRole('button', { name: 'Simular entrevista' }).click()
+  await expect(page.getByText(/La lee una IA en nuestro servidor/)).toBeVisible()
   await page.getByLabel('Tu respuesta').fill('Hola, soy Luis.')
-  await page.getByRole('button', { name: 'Revisar mi respuesta' }).click()
+  await page.getByRole('button', { name: 'Enviar a la IA' }).click()
   await expect(page.getByRole('status')).toHaveText(
     'Esta vez no pudimos comentarla. Guíate por la lista.',
   )
@@ -840,7 +849,7 @@ test('a closed offer says so and is only used to practice', async ({ page }, tes
     path: `artifacts/oferta-cerrada-320-${testInfo.project.name}.png`,
     fullPage: true,
   })
-  await page.getByRole('button', { name: 'Practicar la entrevista', exact: true }).click()
+  await page.getByRole('button', { name: 'Simular entrevista', exact: true }).click()
   await expect(page.getByLabel('Tu respuesta')).toBeVisible()
 })
 
@@ -858,7 +867,7 @@ test('the practice works from the keyboard, without a CV and for a non-technical
   await page.goto('/')
   await page.getByLabel('Puesto o enlace de la oferta').fill(offerUrl)
   await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'Practicar la entrevista', exact: true }).focus()
+  await page.getByRole('button', { name: 'Simular entrevista', exact: true }).focus()
   await page.keyboard.press('Enter')
   await page.getByLabel('Tu respuesta').focus()
   await page.keyboard.type('Hola, soy Ana.')
@@ -907,7 +916,7 @@ test('two offers are compared without a CV by marking known skills', async ({ pa
   await page.getByRole('button', { name: 'Agregar otra oferta' }).click()
   await expect(page.getByText('Ya tienes Data Analyst Junior.')).toBeVisible()
   await page.getByLabel('Puesto o enlace de la oferta').fill(`${offerUrl}-2`)
-  await page.getByRole('button', { name: 'Empezar' }).click()
+  await page.getByRole('button', { name: 'Revisar oferta' }).click()
   const title = page.getByRole('heading', { level: 1 })
   await expect(title).toHaveText('Con Python pasas de 0 a 1 de 2 ofertas')
   await expect(page.getByRole('checkbox', { name: 'SQL' })).toBeChecked()

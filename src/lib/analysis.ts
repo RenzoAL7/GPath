@@ -1,5 +1,5 @@
 import { decideOffer } from '../../shared/decision.mjs'
-import { interviewRounds } from '../../shared/interview.mjs'
+import { interviewRounds, type InterviewQuestion } from '../../shared/interview.mjs'
 import { linkedinSearchMessage, publicOfferUrl } from '../../shared/linkedin.mjs'
 import { mentionsSkill } from '../../shared/skills.mjs'
 import type { CvProfile } from './cv'
@@ -254,6 +254,18 @@ export function interviewFor(result: AnalysisResult, cv: CvProfile | null) {
     skills: cv?.skills ?? null,
     fromCv: cv?.source === 'pdf',
   })
+}
+
+/** One question to show before practicing: the case of the job says more than the opening one. */
+export function sampleQuestion([first]: InterviewQuestion[][]) {
+  return (first.find(({ level }) => level === 3) ?? first[0]).question
+}
+
+/** Says what happens with an answer. The model is only named while it is on. */
+export function practicePitch(comments: boolean) {
+  return comments
+    ? 'Una IA lee tu respuesta, te dice qué faltó y te repregunta.'
+    : 'Respondes, ves qué faltó y lo intentas otra vez.'
 }
 
 /** Whether the text is meant to be a link, so a typo in one is not taken for a job title. */

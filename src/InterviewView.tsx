@@ -174,7 +174,7 @@ export function InterviewView({
           />
           <p className="note" id="interview-answer-note">
             {comments
-              ? 'Va a nuestro servidor solo para comentarla. No se guarda.'
+              ? 'La lee una IA en nuestro servidor, solo para comentarla. No se guarda.'
               : 'No sale de esta pestaña.'}
           </p>
         </div>
@@ -183,7 +183,11 @@ export function InterviewView({
           type="button"
           onClick={() => reviewFirst(current, answer.text)}
         >
-          {answer.text.trim() ? 'Revisar mi respuesta' : 'No sé qué responder'}
+          {!answer.text.trim()
+            ? 'No sé qué responder'
+            : comments
+              ? 'Enviar a la IA'
+              : 'Revisar mi respuesta'}
         </button>
       </>
     )
@@ -194,7 +198,35 @@ export function InterviewView({
     return (
       <>
         <div className="interview-review">
-          <h3 ref={result} tabIndex={-1}>
+          {review && (
+            <div className="coach">
+              <h3 ref={result} tabIndex={-1}>
+                Comentario de la IA
+              </h3>
+              <div role="status">
+                {review.state === 'reading' && (
+                  <p className="reading">
+                    <span aria-hidden="true" />
+                    Está leyendo tu respuesta. Suele tardar menos de medio minuto; puedes ir
+                    mejorándola.
+                  </p>
+                )}
+                {review.state === 'ready' && (
+                  <>
+                    <p>{review.comment}</p>
+                    <p>
+                      <strong>Te repregunta:</strong> {review.followUp}
+                    </p>
+                    <p className="note">Lo escribió una IA y puede equivocarse.</p>
+                  </>
+                )}
+                {review.state === 'failed' && (
+                  <p>Esta vez no pudimos comentarla. Guíate por la lista.</p>
+                )}
+              </div>
+            </div>
+          )}
+          <h3 ref={review ? undefined : result} tabIndex={-1}>
             Una buena respuesta incluye
           </h3>
           <ul>
@@ -205,23 +237,6 @@ export function InterviewView({
           <p>
             <strong>Evita:</strong> {current.avoid}
           </p>
-          <div role="status">
-            {review?.state === 'reading' && (
-              <p className="coach reading">Leyendo tu respuesta. Puedes ir mejorándola.</p>
-            )}
-            {review?.state === 'ready' && (
-              <div className="coach">
-                <p>{review.comment}</p>
-                <p>
-                  <strong>Te podrían repreguntar:</strong> {review.followUp}
-                </p>
-                <p className="note">Lo escribió una IA y puede equivocarse.</p>
-              </div>
-            )}
-            {review?.state === 'failed' && (
-              <p className="note">Esta vez no pudimos comentarla. Guíate por la lista.</p>
-            )}
-          </div>
         </div>
         <div className="interview-answer">
           <label htmlFor="interview-retry">
@@ -444,9 +459,12 @@ export function InterviewView({
           </Topbar>
           <div className="route-title">
             <h1 ref={titleRef} tabIndex={-1}>
-              Practica tu entrevista
+              Simula tu entrevista
             </h1>
-            <p>{title}</p>
+            <p>
+              <span>{title}</span>
+              {comments && ' · Con comentarios de una IA'}
+            </p>
           </div>
         </div>
       </section>

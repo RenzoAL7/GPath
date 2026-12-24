@@ -490,7 +490,8 @@ ul {
   font-weight: 600;
 }
 
-.loading li.current > span {
+.loading li.current > span,
+.coach .reading > span {
   border: 3px solid var(--route);
   border-top-color: var(--accent);
   animation: spin 900ms linear infinite;
@@ -507,7 +508,8 @@ ul {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading li.current > span {
+  .loading li.current > span,
+  .coach .reading > span {
     animation: none;
   }
 }
@@ -1026,11 +1028,6 @@ ul {
   font-size: 14px;
 }
 
-.offer-list .text-action {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
 .decisions {
   display: flex;
   flex-direction: column;
@@ -1053,10 +1050,46 @@ ul {
   margin-bottom: -12px;
 }
 
-.band-inner > .primary-action {
-  min-height: 52px;
-  padding: 0 24px;
-  font-size: 17px;
+.practice-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.practice-panel > div {
+  display: flex;
+  flex: 1 1 380px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.practice-panel h2 {
+  font-family: var(--display);
+  font-size: clamp(20px, 2.4vw, 25px);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.practice-panel p {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.practice-panel .primary-action {
+  align-self: center;
+}
+
+.offer-list .ghost-action {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 8px;
 }
 
 button.primary-link {
@@ -1142,7 +1175,27 @@ button.primary-link {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* On a wide screen a finished comment is about this tall, so the field below barely moves. */
+  min-height: 176px;
   background: var(--raised);
+}
+
+.coach > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coach .reading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.coach .reading > span {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
 }
 
 .attempts {
