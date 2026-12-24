@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite",
+    "dev:model": "node scripts/model.mjs",
     "dev:api": "node --env-file-if-exists=.env.local server/index.mjs",
     "release": "node scripts/write-release.mjs",
     "build": "npm run release && npm run build:web",

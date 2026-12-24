@@ -21,6 +21,7 @@ const roleIds = [
 
 const frontendKeys = [
   'alerts',
+  'closed',
   'compatibility',
   'evidence',
   'explanation',
@@ -30,6 +31,7 @@ const frontendKeys = [
   'offer',
   'profile',
   'requirements',
+  'situations',
   'targetRole',
 ]
 

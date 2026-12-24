@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type ReactNode } from 'react'
+import { FiMoon, FiSun } from 'react-icons/fi'
 import { cvSkill } from './lib/analysis'
 import type { CvProfile } from './lib/cv'
 
@@ -11,6 +12,53 @@ export function Logo() {
   )
 }
 
+type Theme = 'light' | 'dark'
+
+/** The first theme is chosen in public/theme.js, before the page is painted. */
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+  )
+  const next = theme === 'dark' ? 'light' : 'dark'
+  const label = next === 'dark' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'
+
+  function change() {
+    document.documentElement.dataset.theme = next
+    try {
+      localStorage.setItem('growpath-theme', next)
+    } catch {
+      // Without storage the choice lasts until the page is reloaded.
+    }
+    setTheme(next)
+  }
+
+  return (
+    <button
+      className="theme-toggle"
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={change}
+    >
+      {next === 'dark' ? (
+        <FiMoon size={22} aria-hidden="true" />
+      ) : (
+        <FiSun size={22} aria-hidden="true" />
+      )}
+    </button>
+  )
+}
+
+export function Topbar({ children }: { children?: ReactNode }) {
+  return (
+    <header className="topbar">
+      <Logo />
+      <ThemeToggle />
+      {children}
+    </header>
+  )
+}
+
 export function CvPicker({
   id,
   cv,
@@ -19,6 +67,7 @@ export function CvPicker({
   onFile,
   onSkills,
   onRemove,
+  brief = false,
 }: {
   id: string
   cv: CvProfile | null
@@ -27,6 +76,8 @@ export function CvPicker({
   onFile: (file: File) => void
   onSkills: (value: string) => void
   onRemove: () => void
+  /** Offers only the PDF, until one fails and writing the skills becomes useful. */
+  brief?: boolean
 }) {
   const [writing, setWriting] = useState(false)
   const [skills, setSkills] = useState('')
@@ -58,14 +109,16 @@ export function CvPicker({
       <label className="cv-drop" htmlFor={id}>
         {reading ? 'Leyendo tu CV…' : 'Elegir PDF'}
       </label>
-      <button
-        className="text-action"
-        type="button"
-        disabled={reading}
-        onClick={() => setWriting((visible) => !visible)}
-      >
-        {writing ? 'Ocultar' : 'Prefiero escribir mis habilidades'}
-      </button>
+      {(!brief || error || writing) && (
+        <button
+          className="text-action"
+          type="button"
+          disabled={reading}
+          onClick={() => setWriting((visible) => !visible)}
+        >
+          {writing ? 'Ocultar' : 'Prefiero escribir mis habilidades'}
+        </button>
+      )}
       {writing && (
         <div className="cv-skills">
           <label htmlFor={`${id}-skills`}>Tus habilidades, separadas por comas</label>

@@ -1,9 +1,12 @@
 import type { Ref } from 'react'
 import { planPath, type PathStep } from '../shared/path.mjs'
-import { CvPicker, Logo, SkillChecks, Stop } from './components'
+import { CvPicker, Topbar, SkillChecks, Stop } from './components'
+import { sortByDecision } from '../shared/decision.mjs'
 import {
+  canPractice,
   countsInPath,
   cvSkill,
+  decisionFor,
   evidenceFor,
   formatList,
   maxOffers,
@@ -34,6 +37,10 @@ function headline(total: number, start: number, steps: PathStep[], cv: CvProfile
       : `Ya cumples lo técnico en las ${total} ofertas`
   if (!cv) return '¿Qué ya manejas?'
   const goal = nextGoal(steps)
+  if (total === 1)
+    return steps.length <= 3
+      ? `Con ${formatList(steps.map(({ skill }) => skill))} cumples todo lo técnico que piden`
+      : `Empieza por ${steps[0].skill}`
   return goal && goal.skills.length <= 3
     ? `Con ${formatList(goal.skills)} pasas de ${start} a ${goal.covered} de ${offerCount(total)}`
     : `Empieza por ${steps[0].skill}`
@@ -55,7 +62,6 @@ function Meter({ value, total }: { value: number; total: number }) {
 export function PathView({
   offers,
   cv,
-  demo,
   reading,
   cvError,
   titleRef,
@@ -64,13 +70,12 @@ export function PathView({
   onToggle,
   onClearCv,
   onOpen,
+  onPractice,
   onRemove,
   onAdd,
-  onExitDemo,
 }: {
   offers: SavedOffer[]
   cv: CvProfile | null
-  demo: boolean
   reading: boolean
   cvError: string
   titleRef: Ref<HTMLHeadingElement>
@@ -79,14 +84,17 @@ export function PathView({
   onToggle: (name: string) => void
   onClearCv: () => void
   onOpen: (id: number) => void
+  onPractice: (id: number) => void
   onRemove: (id: number) => void
   onAdd: () => void
-  onExitDemo: () => void
 }) {
   const counted = offers.filter(countsInPath)
   const { total, start, steps } = planPath(
     counted.map(({ id, result }) => ({ id, skills: result.requirements.technical })),
     cv?.skills.map(({ name }) => name) ?? [],
+  )
+  const decided = sortByDecision(
+    offers.map((offer) => ({ offer, decision: decisionFor(offer.result, cv) })),
   )
   const asked = [...new Set(counted.flatMap(({ result }) => result.requirements.technical))]
   const demand = (name: string) =>
@@ -113,38 +121,27 @@ export function PathView({
         ).length,
       }))
       .sort((first, second) => second.count - first.count)
-    return partner?.count
-      ? `Practícala junto con ${partner.name}: ${partner.count === 1 ? 'una oferta pide' : `${partner.count} ofertas piden`} las dos.`
-      : null
+    if (!partner?.count) return null
+    const both = `${partner.count === 1 ? 'una oferta pide' : `${partner.count} ofertas piden`} las dos.`
+    return cvSkill(partner.name, cv)
+      ? `Practícala con ${partner.name}, que ya manejas: ${both}`
+      : `Apréndela junto con ${partner.name}: ${both}`
   }
 
   return (
     <div className="page">
       <section className="band route-band">
         <div className="band-inner">
-          <header className="topbar">
-            <Logo />
-            {!demo && (
-              <button
-                className="ghost-action"
-                type="button"
-                disabled={offers.length >= maxOffers}
-                onClick={onAdd}
-              >
-                {offers.length >= maxOffers ? `Máximo ${maxOffers} ofertas` : 'Agregar otra oferta'}
-              </button>
-            )}
-          </header>
-          {demo && (
-            <div className="demo-strip">
-              <span>
-                <strong>Esto es un ejemplo.</strong> Ana y sus ofertas son inventadas.
-              </span>
-              <button className="primary-action" type="button" onClick={onExitDemo}>
-                Probar con mis ofertas
-              </button>
-            </div>
-          )}
+          <Topbar>
+            <button
+              className="ghost-action"
+              type="button"
+              disabled={offers.length >= maxOffers}
+              onClick={onAdd}
+            >
+              {offers.length >= maxOffers ? `Máximo ${maxOffers} ofertas` : 'Agregar otra oferta'}
+            </button>
+          </Topbar>
           <div className="route-title">
             <h1 ref={titleRef} tabIndex={-1}>
               {headline(total, start.length, steps, cv)}
@@ -152,7 +149,9 @@ export function PathView({
             {total > 0 && (
               <p role="status">
                 {cv
-                  ? `Hoy cumples lo técnico en ${start.length} de ${offerCount(total)}.`
+                  ? total === 1
+                    ? `Hoy tienes ${skills.length - steps.length} de ${skills.length} requisitos técnicos de «${offerTitle(counted[0].result)}».`
+                    : `Hoy cumples lo técnico en ${start.length} de ${offerCount(total)}.`
                   : 'Marca lo que conoces y tu camino se ordena solo. No necesitas un CV.'}
               </p>
             )}
@@ -166,41 +165,76 @@ export function PathView({
             <section className="known">
               <SkillChecks
                 legend={
-                  demo
-                    ? 'Lo que Ana ya maneja. Marca otra y mira cómo cambia el camino.'
-                    : cv?.source === 'pdf'
-                      ? 'Esto encontramos en tu CV. Marca lo que falte.'
-                      : 'Marca lo que ya manejas'
+                  cv?.source === 'pdf'
+                    ? 'Esto encontramos en tu CV. Marca lo que falte.'
+                    : 'Marca lo que ya manejas'
                 }
                 skills={skills}
                 cv={cv}
                 onToggle={onToggle}
               />
-              {!demo &&
-                (cv ? (
-                  <button className="text-action" type="button" onClick={onClearCv}>
-                    {cv.source === 'pdf' ? 'Borrar mi CV ahora' : 'Borrar lo que marqué'}
-                  </button>
-                ) : (
-                  <details className="cv-option">
-                    <summary>Prefiero usar mi CV en PDF</summary>
-                    <div className="route-cv">
-                      <p>Se lee en tu navegador y no se envía a nuestro servidor.</p>
-                      <CvPicker
-                        id="path-cv"
-                        cv={cv}
-                        reading={reading}
-                        error={cvError}
-                        onFile={onFile}
-                        onSkills={onSkills}
-                        onRemove={onClearCv}
-                      />
-                    </div>
-                  </details>
-                ))}
+              {cv ? (
+                <button className="text-action" type="button" onClick={onClearCv}>
+                  {cv.source === 'pdf' ? 'Borrar mi CV ahora' : 'Borrar lo que marqué'}
+                </button>
+              ) : (
+                <details className="cv-option">
+                  <summary>Prefiero usar mi CV en PDF</summary>
+                  <div className="route-cv">
+                    <p>Se lee en tu navegador y no se envía a nuestro servidor.</p>
+                    <CvPicker
+                      id="path-cv"
+                      cv={cv}
+                      reading={reading}
+                      error={cvError}
+                      onFile={onFile}
+                      onSkills={onSkills}
+                      onRemove={onClearCv}
+                    />
+                  </div>
+                </details>
+              )}
             </section>
           )}
 
+          <section className="decisions" aria-labelledby="decisions-title">
+            <h2 id="decisions-title">{cv ? 'A cuál postular primero' : 'Tus ofertas'}</h2>
+            <ul className="offer-list">
+              {decided.map(({ offer, decision }) => {
+                const title = offerTitle(offer.result)
+                return (
+                  <li key={offer.id} className={decision.level === 'stop' ? 'risky' : undefined}>
+                    <button className="offer-open" type="button" onClick={() => onOpen(offer.id)}>
+                      {title}
+                    </button>
+                    <button
+                      className="offer-remove"
+                      type="button"
+                      aria-label={`Quitar ${title}`}
+                      onClick={() => onRemove(offer.id)}
+                    >
+                      Quitar
+                    </button>
+                    <p>
+                      {decision.title && <strong>{decision.title}.</strong>} {decision.detail}
+                    </p>
+                    {canPractice(offer.result) && (
+                      <button
+                        className="text-action"
+                        type="button"
+                        aria-label={`Practicar la entrevista de ${title}`}
+                        onClick={() => onPractice(offer.id)}
+                      >
+                        Practicar la entrevista
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+
+          {steps.length > 0 && <h2 className="path-title">Qué aprender y en qué orden</h2>}
           {total > 0 && (
             <ol className="stops" aria-label="Tu camino">
               <Stop
@@ -232,7 +266,9 @@ export function PathView({
                     <p>
                       {step.completes.length
                         ? `Completas lo técnico de ${titles(step.completes)}.`
-                        : `No completa una oferta por sí sola, pero la ${step.offers.length === 1 ? 'pide 1' : `piden ${step.offers.length}`} de ${total}.`}
+                        : total === 1
+                          ? 'Es uno de los requisitos que te faltan.'
+                          : `No completa una oferta por sí sola, pero la ${step.offers.length === 1 ? 'pide 1' : `piden ${step.offers.length}`} de ${total}.`}
                       {pair && ` ${pair}`}
                     </p>
                     <details className="quotes">
@@ -261,48 +297,16 @@ export function PathView({
 
         <aside className="route-aside">
           <section>
-            <h2>{demo ? 'Ofertas de ejemplo' : 'Tus ofertas'}</h2>
-            <ul className="offer-list">
-              {offers.map((offer) => {
-                const { alerts, requirements } = offer.result
-                const missing = requirements.technical.filter((name) => !cvSkill(name, cv))
-                const title = offerTitle(offer.result)
-                return (
-                  <li key={offer.id} className={alerts?.length ? 'risky' : undefined}>
-                    <button className="offer-open" type="button" onClick={() => onOpen(offer.id)}>
-                      {title}
-                    </button>
-                    <p>
-                      {alerts?.length
-                        ? `Tiene ${alerts.length === 1 ? '1 señal' : `${alerts.length} señales`} de posible estafa. No la contamos.`
-                        : !requirements.technical.length
-                          ? 'No encontramos requisitos técnicos claros. No la contamos.'
-                          : missing.length
-                            ? `Te falta ${formatList(missing)}.`
-                            : 'Cumples lo técnico.'}
-                    </p>
-                    {!demo && (
-                      <button
-                        className="offer-remove"
-                        type="button"
-                        aria-label={`Quitar ${title}`}
-                        onClick={() => onRemove(offer.id)}
-                      >
-                        Quitar
-                      </button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-          <section>
-            <h2>Cómo contamos</h2>
+            <h2>Cómo decidimos</h2>
             <p>
-              Solo cuentan los requisitos técnicos citados en cada oferta. No incluye años de
-              experiencia, estudios ni lo deseable.
+              Contamos los requisitos técnicos que cumples. Con todos, postula primero. Con la mitad
+              o más, postula y prepara lo que falta.
             </p>
-            <p>No hace falta cumplir todo para postular: úsalo para decidir qué aprender.</p>
+            <p>Es una guía: si una oferta te interesa mucho, postula igual.</p>
+            <p>
+              No contamos las ofertas cerradas ni las que tienen señales de posible estafa. Carrera,
+              ciclo e idiomas los ves al abrir cada una.
+            </p>
           </section>
         </aside>
       </main>

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { detectOfferAlerts } from '../server/analyzer.mjs'
+import { detectOfferAlerts, extractOfferFacts } from '../server/analyzer.mjs'
 import { detectSkills, mentionsSkill } from '../shared/skills.mjs'
 
 const ids = (text) => detectOfferAlerts(text).map((alert) => alert.id)
@@ -36,6 +36,67 @@ test('does not flag normal wording in a legitimate offer', () => {
     'Manejo de SQL y Excel. Modalidad híbrida en Lima.',
   ])
     assert.deepEqual(ids(text), [], text)
+})
+
+test('recognizes scams that are common in Peru', () => {
+  const cases = {
+    'Debes realizar un pago de S/ 45 por tus antecedentes policiales.': 'payment',
+    'Trae S/. 60 para el examen médico y tu fotocheck.': 'payment',
+    'Reserva tu cupo con S/ 50 por Yape.': 'payment',
+    'Yapea S/ 25 al 987 654 321 para separar tu entrevista.': 'payment',
+    'Los seleccionados deben abonar 45 soles por fotocheck.': 'payment',
+    'El kit de trabajo tiene un costo de S/ 70.': 'payment',
+    'Sin experiencia deberás abonar S/ 30 por la inducción.': 'payment',
+    'No te preocupes, solo debes depositar una garantía que vuelve con tu primer sueldo.':
+      'payment',
+    'El pago por inscripción no es reembolsable.': 'payment',
+    'Agrega a la coordinadora por Telegram para recibir tus tareas.': 'telegram',
+    'Gana S/ 200 diarios por dar like a videos.': 'easy-money',
+    'Envíanos tu clave para activar tu cuenta sueldo.': 'sensitive-data',
+  }
+  for (const [text, expected] of Object.entries(cases))
+    assert.deepEqual(ids(text), [expected], text)
+})
+
+test('does not flag a company that denies charging or warns about scams', () => {
+  for (const text of [
+    'No pedimos ningún pago por la inscripción.',
+    'Nunca solicitamos dinero, datos bancarios ni pagos por capacitación.',
+    'No deberás abonar ningún monto.',
+    'El examen médico es asumido por la empresa.',
+    'La inscripción al proceso es gratuita y no tiene costo.',
+    'Si alguien te pide depositar S/ 50 para el examen médico, repórtalo.',
+  ])
+    assert.deepEqual(ids(text), [], text)
+})
+
+test('does not confuse handling payments at work with asking for one', () => {
+  for (const text of [
+    'Registrar el pago de inscripción de los alumnos.',
+    'Analizar el costo de materiales de cada obra.',
+    'Realizar el depósito diario de las ventas del local.',
+    'El analista deberá pagar las facturas de los servicios.',
+    'Bono de S/ 100 por capacitación.',
+    'Hacer la transferencia de conocimientos al equipo.',
+    'Únete a nuestro canal de Telegram.',
+  ])
+    assert.deepEqual(ids(text), [], text)
+})
+
+test('never presents the amount a scam charges as the salary', () => {
+  const charge = 'Debes realizar un pago de S/ 45 por tus antecedentes policiales.'
+  const scam = extractOfferFacts(charge)
+  assert.equal(scam.salary, null)
+  assert.ok(!scam.evidence.some(({ label }) => label === 'Salario'))
+  assert.equal(extractOfferFacts(`${charge}\nSueldo: S/ 1,800 mensuales.`).salary, 'S/ 1,800')
+})
+
+test('a free email only adds to another signal', () => {
+  assert.deepEqual(ids('Envía tu CV a panaderia@gmail.com.'), [])
+  assert.deepEqual(ids('Debes abonar S/ 40. Informes: empresa.rrhh@gmail.com.'), [
+    'payment',
+    'free-email',
+  ])
 })
 
 test('finds catalog skills in CV text with the line that mentions them', () => {

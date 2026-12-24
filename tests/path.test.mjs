@@ -41,16 +41,31 @@ test('the result does not depend on who runs it and keeps the input untouched', 
   assert.deepEqual(input, copy)
 })
 
-test('the example shows what the real analyzer answers today', async () => {
-  const demo = JSON.parse(await readFile(new URL('../shared/demo.json', import.meta.url), 'utf8'))
+test('orders the skills of real pasted offers', async () => {
+  const file = new URL('./fixtures/offers.json', import.meta.url)
+  const { offers: descriptions } = JSON.parse(await readFile(file, 'utf8'))
   const analyzer = createOfferAnalyzer()
-  for (const { description, result } of demo.offers) {
-    const current = await analyzer.analyze({
-      targetRole: 'other',
-      profile: { level: 'junior', skills: [] },
-      description,
-    })
-    for (const key of Object.keys(result))
-      assert.deepEqual(current[key], result[key], 'Run node scripts/write-demo.mjs')
-  }
+  const read = await Promise.all(
+    descriptions.map((description) =>
+      analyzer.analyze({
+        targetRole: 'other',
+        profile: { level: 'junior', skills: [] },
+        description,
+      }),
+    ),
+  )
+  const safe = read.filter(({ alerts }) => !alerts.length)
+  assert.equal(safe.length, 4)
+  const plan = planPath(offers(...safe.map(({ requirements }) => requirements.technical)), [
+    'SQL',
+    'Excel',
+  ])
+  assert.deepEqual(plan.start, [4])
+  assert.deepEqual(
+    plan.steps.map(({ skill, covered }) => [skill, covered]),
+    [
+      ['Power BI', 3],
+      ['Python', 4],
+    ],
+  )
 })

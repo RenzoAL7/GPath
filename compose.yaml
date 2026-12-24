@@ -7,6 +7,8 @@ services:
       target: api
     environment:
       RUNTIME_ENV: container
+      # Empty by default: the interview practice then uses only its written questions.
+      INTERVIEW_MODEL_URL: ${INTERVIEW_MODEL_URL:-}
     # Created empty when absent. Seed this named volume outside Git, then keep
     # it read-only in the API; no model downloader runs in this compose file.
     volumes:

@@ -1,6 +1,7 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import http from 'node:http'
 import https from 'node:https'
+import { isLinkedinHost, linkedinSearchMessage, publicOfferUrl } from '../shared/linkedin.mjs'
 
 const maxRedirects = 3
 const maxBytes = 1_000_000
@@ -21,22 +22,30 @@ function normalizedHostname(value) {
   return value.toLowerCase().replace(/\.$/, '')
 }
 
-function isLinkedInHost(hostname) {
-  return /(^|\.)linkedin\.com$/i.test(normalizedHostname(hostname))
-}
-
 function isLinkedInLoginUrl(url) {
-  return isLinkedInHost(url.hostname) && /^\/(?:uas\/login|login)(?:\/|$)/i.test(url.pathname)
+  return (
+    isLinkedinHost(url.hostname) &&
+    /^\/(?:uas\/login|login|authwall|checkpoint)(?:\/|$)/i.test(url.pathname)
+  )
 }
 
-function normalizeLinkedInSearchUrl(url) {
-  if (!isLinkedInHost(url.hostname) || !/\/jobs\/search-results(?:\/|$)/i.test(url.pathname))
-    return url
-  const currentJobId = url.searchParams.get('currentJobId')?.trim() || ''
-  if (/^\d+$/.test(currentJobId)) return new URL(`/jobs/view/${currentJobId}`, url.origin)
-  throw new OfferReadError(
-    'Ese enlace es una búsqueda de LinkedIn. Abre una oferta individual o pega su descripción.',
-    { code: 'linkedin_search' },
+function upstreamError(status, url) {
+  // LinkedIn answers 999 to automated reads it does not want to serve.
+  if (status === 429 || status === 999)
+    return new OfferReadError(
+      isLinkedinHost(url.hostname)
+        ? 'LinkedIn está limitando las lecturas en este momento. Espera unos minutos o pega la descripción.'
+        : 'Esa página está limitando las lecturas en este momento. Espera unos minutos o pega la descripción.',
+      { code: 'upstream_limited' },
+    )
+  if (status === 404 || status === 410)
+    return new OfferReadError(
+      'No encontramos la oferta en ese enlace. Puede que ya la hayan retirado.',
+      { code: 'offer_not_found' },
+    )
+  return new OfferReadError(
+    'Esa página no nos deja leer la oferta. Copia la descripción y pégala aquí.',
+    { code: 'upstream_status' },
   )
 }
 
@@ -81,7 +90,8 @@ export function isPublicAddress(address) {
   return address.includes(':') ? ipv6IsPublic(address) : ipv4IsPublic(address)
 }
 
-export function validatePublicOfferUrl(value) {
+/** Rejects anything that is not a standard public HTTPS address. */
+function checkedUrl(value) {
   let url
   try {
     url = new URL(value)
@@ -103,7 +113,14 @@ export function validatePublicOfferUrl(value) {
   ) {
     throw new OfferReadError('Usa un enlace HTTPS público de la oferta.', { code: 'unsafe_url' })
   }
-  return normalizeLinkedInSearchUrl(url)
+  return url
+}
+
+/** Validates the link a person pasted and points it at the individual offer. */
+export function validatePublicOfferUrl(value) {
+  const offer = publicOfferUrl(checkedUrl(value))
+  if (!offer) throw new OfferReadError(linkedinSearchMessage, { code: 'linkedin_search' })
+  return offer
 }
 
 async function resolvePublicAddress(url, lookup = dnsLookup) {
@@ -254,20 +271,27 @@ export async function readPublicOffer(value, options = {}) {
         throw new OfferReadError('El enlace de la oferta no se pudo seguir.', {
           code: 'invalid_redirect',
         })
-      const next = validatePublicOfferUrl(new URL(location, current).toString())
+      const target = new URL(location, current).toString()
+      // Inside LinkedIn the address is kept as sent, so both sides cannot redirect
+      // to each other forever. A short link still has to point at the offer.
+      const next = isLinkedinHost(current.hostname)
+        ? checkedUrl(target)
+        : validatePublicOfferUrl(target)
       if (isLinkedInLoginUrl(next)) {
         throw new OfferReadError(
           'LinkedIn pide iniciar sesión para mostrar esta oferta. Abre el puesto individual o pega la descripción.',
           { code: 'linkedin_login' },
         )
       }
+      if (isLinkedinHost(next.hostname) && !/^\/jobs\/view\//i.test(next.pathname))
+        throw new OfferReadError('LinkedIn no muestra esa oferta. Puede que la hayan cerrado.', {
+          code: 'offer_not_found',
+        })
       current = next
       continue
     }
     if (response.status < 200 || response.status >= 300)
-      throw new OfferReadError('La oferta no está disponible públicamente.', {
-        code: 'upstream_status',
-      })
+      throw upstreamError(response.status, current)
     if (!supportedContentType(response.headers))
       throw new OfferReadError('El enlace no contiene una oferta que podamos leer.', {
         status: 415,

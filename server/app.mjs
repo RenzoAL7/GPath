@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { parseRelease } from '../shared/release.mjs'
 import { AnalysisInputError, createOfferAnalyzer, parseAnalysisRequest } from './analyzer.mjs'
+import { CoachError, createCoachLimits, createInterviewCoach } from './interview-coach.mjs'
 import { createAnalysisLimits } from './rate-limit.mjs'
 
 const maxAnalysisRequestBytes = 48_000
@@ -64,6 +65,8 @@ export function createApi({
   environment = 'local',
   analyzer = createOfferAnalyzer(),
   limits = createAnalysisLimits(),
+  coach = createInterviewCoach({ url: '' }),
+  coachLimits = createCoachLimits(),
   log = () => {},
 }) {
   const release = parseRelease(metadata)
@@ -122,6 +125,33 @@ export function createApi({
           admission.release()
         }
       }
+      if (req.method === 'POST' && path === '/api/interview/review') {
+        const admission = coachLimits.admit(req)
+        if (!admission.allowed) {
+          req.resume()
+          return send(
+            429,
+            { error: 'Practicaste varias respuestas seguidas. Espera un momento.' },
+            {
+              headers: { 'Retry-After': String(admission.retryAfterSeconds) },
+              logFields: { limited: 'coach' },
+            },
+          )
+        }
+        // Closing the tab frees the model for the next person. The answer is never logged.
+        const left = new AbortController()
+        res.on('close', () => left.abort())
+        try {
+          if (!coach.review) throw new CoachError('No hay un modelo disponible.')
+          return send(200, await coach.review(await readAnalysisBody(req), left.signal))
+        } catch (error) {
+          if (left.signal.aborted) return
+          const known = error instanceof CoachError || error instanceof AnalysisInputError
+          return send(known ? error.status : 503, {
+            error: known ? error.message : 'No pudimos comentar tu respuesta ahora.',
+          })
+        }
+      }
       if (!['GET', 'HEAD'].includes(req.method)) {
         res.setHeader('Allow', 'GET, HEAD, POST')
         return send(405, { error: 'Method not allowed' })
@@ -131,6 +161,8 @@ export function createApi({
           case '/healthz':
           case '/readyz':
             return send(200, { status: 'ok' })
+          case '/api/interview':
+            return send(200, { comments: await coach.available() })
           case '/api/release':
             return send(200, { release, environment })
           case '/api/probe':

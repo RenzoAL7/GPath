@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 5173
+    },
+    {
+      "name": "growpath-model",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:model"],
+      "port": 8091
     }
   ]
 }
