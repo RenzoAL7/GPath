@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { createApi } from './app.mjs'
 import { createOfferAnalyzer } from './analyzer.mjs'
+import { createCoachLimits, createInterviewCoach } from './interview-coach.mjs'
 import { modelAssetsStatus, parseModelAssets } from './model-assets.mjs'
 import { createModelRuntime } from './model-runtime.mjs'
 import { createAnalysisLimits, parseAnalysisLimits } from './rate-limit.mjs'
@@ -17,11 +18,14 @@ const analyzer = createOfferAnalyzer({
   semanticSimilarity: modelRuntime.semanticSimilarity,
   explain: modelRuntime.explain,
 })
+const analysisLimits = parseAnalysisLimits()
 const server = createApi({
   release,
   environment: process.env.RUNTIME_ENV || 'local',
   analyzer,
-  limits: createAnalysisLimits(parseAnalysisLimits()),
+  limits: createAnalysisLimits(analysisLimits),
+  coach: createInterviewCoach(),
+  coachLimits: createCoachLimits({ clientIpHeader: analysisLimits.clientIpHeader }),
   log: (entry) => console.log(JSON.stringify(entry)),
 })
 server.listen(port, process.env.HOST || '0.0.0.0', () =>
@@ -30,6 +34,7 @@ server.listen(port, process.env.HOST || '0.0.0.0', () =>
       event: 'api_started',
       port,
       modelRuntime: modelRuntime.available ? 'configured' : 'not-configured',
+      interviewModel: process.env.INTERVIEW_MODEL_URL ? 'configured' : 'not-configured',
       modelAssets: modelAssetsStatus(modelAssets),
     }),
   ),

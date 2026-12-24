@@ -84,3 +84,12 @@ export function profileFromSkills(value: string): CvProfile {
     )
   return { source: 'manual', label: 'Habilidades que escribiste', skills }
 }
+
+/** Adds or removes one skill by hand. Without any skill left there is no profile. */
+export function toggleSkill(cv: CvProfile | null, name: string): CvProfile | null {
+  const current = cv ?? { source: 'manual' as const, label: 'Habilidades que marcaste', skills: [] }
+  const skills = current.skills.some((skill) => skill.name === name)
+    ? current.skills.filter((skill) => skill.name !== name)
+    : [...current.skills, { name, line: null, example: false }]
+  return skills.length ? { ...current, skills } : null
+}

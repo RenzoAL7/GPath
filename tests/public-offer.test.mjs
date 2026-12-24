@@ -98,3 +98,58 @@ test('explains when LinkedIn redirects an individual offer to sign-in', async ()
     /LinkedIn pide iniciar sesión/i,
   )
 })
+
+test('opens the offer behind the LinkedIn links people copy', () => {
+  const offer = 'https://www.linkedin.com/jobs/view/4503200949'
+  for (const [value, expected] of [
+    ['https://www.linkedin.com/jobs/collections/recommended/?currentJobId=4503200949', offer],
+    ['https://www.linkedin.com/jobs/search/?currentJobId=4503200949&keywords=bi', offer],
+    ['https://www.linkedin.com/jobs/?currentJobId=4503200949', offer],
+    ['https://www.linkedin.com/comm/jobs/view/4503200949/?otpToken=secret', `${offer}/`],
+    [
+      'https://pe.linkedin.com/jobs/view/analista-bi-at-empresa-4503200949?trk=x',
+      'https://pe.linkedin.com/jobs/view/analista-bi-at-empresa-4503200949',
+    ],
+  ])
+    assert.equal(validatePublicOfferUrl(value).toString(), expected)
+  assert.throws(
+    () => validatePublicOfferUrl('https://www.linkedin.com/jobs/collections/recommended/'),
+    /búsqueda de LinkedIn/i,
+  )
+})
+
+test('explains why a page could not be read', async () => {
+  const read = (url, status, headers = {}) =>
+    readPublicOffer(url, {
+      lookup: async () => [{ address: '8.8.8.8', family: 4 }],
+      request: async () => ({ status, headers, body: '' }),
+    })
+  const linkedin = 'https://www.linkedin.com/jobs/view/4503200949'
+  await assert.rejects(read(linkedin, 429), /LinkedIn está limitando las lecturas/)
+  await assert.rejects(read(linkedin, 999), /LinkedIn está limitando las lecturas/)
+  await assert.rejects(read('https://jobs.example.com/a', 429), /Esa página está limitando/)
+  await assert.rejects(read('https://jobs.example.com/a', 404), /ya la hayan retirado/)
+  await assert.rejects(read('https://jobs.example.com/a', 403), /Copia la descripción/)
+  await assert.rejects(
+    read(linkedin, 302, { location: 'https://www.linkedin.com/jobs/analista-jobs' }),
+    /LinkedIn no muestra esa oferta/,
+  )
+})
+
+test('follows a short link to the individual LinkedIn offer', async () => {
+  const visited = []
+  await readPublicOffer('https://short.example.com/x', {
+    lookup: async () => [{ address: '8.8.8.8', family: 4 }],
+    request: async (url) => {
+      visited.push(url.toString())
+      return visited.length === 1
+        ? {
+            status: 301,
+            headers: { location: 'https://www.linkedin.com/comm/jobs/view/4503200949?mid=1' },
+            body: '',
+          }
+        : { status: 200, headers: { 'content-type': 'text/html' }, body: '<p>SQL</p>' }
+    },
+  })
+  assert.equal(visited[1], 'https://www.linkedin.com/jobs/view/4503200949')
+})

@@ -1,4 +1,9 @@
 import { skillCatalog } from '../shared/skills.mjs'
+import { asksForPayment, detectOfferAlerts } from './offer-alerts.mjs'
+import { isDiscarded, isPreferredLine, offerLines } from './offer-lines.mjs'
+import { findGeneralRequirements } from './general-requirements.mjs'
+import { findClosedNotice } from './offer-status.mjs'
+import { findWorkSituations } from './work-situations.mjs'
 import { OfferReadError, readPublicOffer, validatePublicOfferUrl } from './public-offer.mjs'
 
 const maxDescriptionLength = 40_000
@@ -323,6 +328,19 @@ function linkedinOfferText(value, expectedId) {
   return [title, header, description].filter(Boolean).join('\n')
 }
 
+/** LinkedIn puts its "no longer accepting applications" notice outside the description. */
+function linkedinClosedNotice(value) {
+  const notice = value.match(
+    /<(\w+)\b[^>]*\bclass\s*=\s*(["'])[^"']*\bclosed-job[^"']*\2[^>]*>([\s\S]{0,1200}?)<\/\1>/i,
+  )?.[3]
+  return notice ? visibleHtmlText(notice).split('\n').find((line) => line.trim())?.trim() : null
+}
+
+function closedNotice(sourceText, sourceUrl, cleaned) {
+  const linkedin = linkedinJobId(sourceUrl) ? linkedinClosedNotice(sourceText) : null
+  return linkedin ? { text: shorten(linkedin) } : findClosedNotice(cleaned)
+}
+
 /** Returns a visible title only when it appears in the source offer text. */
 export function extractOfferTitle(sourceText, cleanedText = cleanOfferText(sourceText)) {
   return metadataOfferTitle(sourceText) || titleFromText(cleanedText)
@@ -337,14 +355,6 @@ export function cleanOfferText(value, sourceUrl) {
   return visibleHtmlText([value, metadata].filter(Boolean).join('\n'))
     .trim()
     .slice(0, maxDescriptionLength)
-}
-
-function sentences(textValue) {
-  const value = textValue.replace(/\n+/g, '. ')
-  return value
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean)
 }
 
 function shorten(value, limit = maxEvidenceLength) {
@@ -403,57 +413,28 @@ function roleEvidence(lines, targetRole) {
   return firstEvidence(lines, new RegExp(`\\b(?:${alternatives.join('|')})\\b`, 'i'))
 }
 
-const offerAlertRules = [
-  {
-    id: 'payment',
-    label: 'Pide un pago',
-    pattern:
-      /\b(?:deber[aá]s|debes|tienes que|hay que|se requiere|necesitas)\s+(?:\p{L}+\s+){0,2}(?:abonar|pagar|depositar|yapear|plinear|transferir)(?!\p{L})|(?<!\p{L})(?:abonar|depositar|yapear|plinear)\s+(?:s\/|usd|\$|\d)|(?<!\p{L})(?:pago|costo|abono|cuota)\s+(?:[uú]nico\s+)?(?:de|por|del)\s+(?:la\s+|el\s+|tu\s+)?(?:inscripci[oó]n|capacitaci[oó]n|curso|uniforme|carn[eé]t?|fotocheck|examen|materiales|matr[ií]cula)(?!\p{L})/iu,
-  },
-  {
-    id: 'sensitive-data',
-    label: 'Pide datos sensibles',
-    pattern:
-      /(?<!\p{L})(?:foto|fotograf[ií]a|copia|imagen|escaneo)\s+(?:\p{L}+\s+){0,3}(?:dni|documento de identidad|pasaporte|carn[eé]t? de extranjer[ií]a)(?!\p{L})|(?<!\p{L})(?:env[ií]a|enviar|adjunta|adjuntar|comparte|proporciona)\s+(?:\p{L}+\s+){0,3}(?:dni|n[uú]mero de cuenta|cuenta bancaria|n[uú]mero de tarjeta|datos bancarios|clave|contrase[nñ]a|cvv)(?!\p{L})|(?<!\p{L})(?:n[uú]mero de tarjeta|cvv|clave de (?:banco|cuenta|token))(?!\p{L})/iu,
-  },
-  {
-    id: 'whatsapp-only',
-    label: 'El contacto es solo por WhatsApp',
-    pattern: /(?<!\p{L})(?:solo|s[oó]lo|[uú]nicamente|exclusivamente)(?!\p{L})[^.!?]{0,60}whatsapp/iu,
-  },
-  {
-    id: 'easy-money',
-    label: 'Promete ganancias poco realistas',
-    pattern:
-      /(?<!\p{L})(?:dinero f[aá]cil|ingresos ilimitados|ganancias garantizadas|ingresos? garantizados?|gana dinero desde casa|gana hasta\s+(?:s\/|usd|\$)|sin experiencia[^.!?]{0,40}gana)/iu,
-  },
-]
-
-/** Quotes the line behind each scam signal. Absence is not proof of safety. */
-export function detectOfferAlerts(cleanedText) {
-  const lines = sentences(cleanedText)
-  return offerAlertRules.flatMap(({ id, label, pattern }) => {
-    const line = firstEvidence(lines, pattern)
-    return line ? [{ id, label, text: shorten(line) }] : []
-  })
-}
-
 /**
  * Rules establish the evidence boundary. An optional LLM may classify these
  * facts, but it cannot add a fact whose text is absent from the offer.
  */
 export function extractOfferFacts(cleanedText, targetRole = 'other') {
-  const lines = sentences(cleanedText)
+  const parsedLines = offerLines(cleanedText)
+  const lines = parsedLines.map((line) => line.text)
   const technical = []
   const preferred = []
   const evidence = []
   for (const [name, pattern] of skillCatalog) {
-    const line = firstEvidence(lines, pattern)
+    const line = parsedLines.find((candidate) => {
+      const match = pattern.exec(candidate.text)
+      return match && !isDiscarded(candidate.text, match.index)
+    })
     if (!line) continue
-    const isPreferred =
-      /\b(?:deseable|preferido|preferible|plus|nice to have|valorable|ideal)\b/i.test(line)
+    const isPreferred = isPreferredLine(line)
     ;(isPreferred ? preferred : technical).push(name)
-    evidence.push({ label: isPreferred ? 'Deseable' : 'Requisito técnico', text: shorten(line) })
+    evidence.push({
+      label: isPreferred ? 'Deseable' : 'Requisito técnico',
+      text: shorten(line.text),
+    })
   }
   const levelEvidence = firstEvidence(lines, /\b(?:internship|intern|practicante|junior)\b/i)
   const locationEvidence = firstEvidence(
@@ -465,7 +446,7 @@ export function extractOfferFacts(cleanedText, targetRole = 'other') {
     /\b(?:modalidad(?:\s+de\s+trabajo)?|work mode|workplace type)\s*[:–-]?\s*(?:h[ií]brid[oa]|hybrid|remot[oa]?|remote|work from home|teletrabajo|presencial|on[- ]?site|in office)\b|\b(?:trabajo|empleo|puesto|posici[oó]n|vacante|role|position|job)\b[^.!?]{0,45}\b(?:h[ií]brid[oa]|hybrid|remot[oa]?|remote|work from home|teletrabajo|presencial|on[- ]?site|in office)\b|\bwork from home\b/i,
   )
   const salaryEvidence = firstEvidence(
-    lines,
+    lines.filter((line) => !asksForPayment(line)),
     /(?:s\/\.?\s?|usd\s?|us\$\s?|\$\s?)(?:\d{1,3}(?:[,.]\d{3})+|\d+)/i,
   )
   const level = levelEvidence ? levelFromText(levelEvidence) : null
@@ -489,6 +470,14 @@ export function extractOfferFacts(cleanedText, targetRole = 'other') {
   return {
     technical: uniqueSkills(technical),
     preferred: uniqueSkills(preferred),
+    general: findGeneralRequirements(parsedLines).map((item) => ({
+      ...item,
+      text: shorten(item.text),
+    })),
+    situations: findWorkSituations(parsedLines).map(({ id, text }) => ({
+      id,
+      text: shorten(text),
+    })),
     level,
     location,
     workMode,
@@ -544,6 +533,8 @@ function mergeValidatedModelFacts(base, candidate, source) {
   return {
     technical,
     preferred,
+    general: base.general,
+    situations: base.situations,
     level: base.level,
     location: base.location,
     workMode: base.workMode,
@@ -880,13 +871,16 @@ export function createOfferAnalyzer({
         requirements: {
           technical: requirements.technical,
           preferred: requirements.preferred,
+          general: requirements.general,
           level: requirements.level,
           location: requirements.location,
           workMode: requirements.workMode,
           salary: requirements.salary,
         },
         profile: scored.profile,
+        situations: requirements.situations,
         alerts: detectOfferAlerts(cleaned),
+        closed: closedNotice(source?.text ?? '', sourceUrl, cleaned),
         evidence: requirements.evidence,
         explanation,
         limitations: analysisLimitations({
@@ -901,4 +895,4 @@ export function createOfferAnalyzer({
   }
 }
 
-export { OfferReadError }
+export { detectOfferAlerts, OfferReadError }

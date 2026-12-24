@@ -5,20 +5,35 @@
 </p>
 
 <p align="center">
-  <strong>Pega una oferta y mira si es confiable, qué piden y qué te falta.</strong>
+  <strong>Practica tu entrevista y mira si la oferta es confiable, qué piden y qué te falta.</strong>
 </p>
 
-GrowPath convierte una oferta laboral en una ruta de cinco paradas. Puedes pegar un
-enlace HTTPS público o la descripción de la oferta y, si quieres, agregar tu CV para
-compararlo. No necesitas una cuenta.
+<p align="center">
+  <a href="https://gpath.tech">gpath.tech</a>
+</p>
+
+Escribe un puesto, como «cajero», y practica su entrevista: respondes, ves qué faltó, lo
+intentas otra vez y comparas tus dos respuestas.
+
+Con una oferta, GrowPath también arma una ruta de cinco paradas. Puedes pegar un enlace
+HTTPS público o la descripción y, si quieres, agregar tu CV para compararlo. Con dos ofertas o más, hasta cinco, también te dice qué habilidad te conviene
+aprender primero. No necesitas una cuenta.
 
 ## Qué encontrarás
 
 - Señales de posible estafa, cada una con la frase de la oferta que la respalda.
-- Requisitos técnicos y deseables, con la cita de cada uno, además del nivel, la
-  ubicación, la modalidad y el salario cuando aparecen en la oferta.
-- Con tu CV, qué requisitos ya cumples y cuáles te faltan.
+- El perfil que buscan: carrera, ciclo, idiomas y experiencia, con la cita de cada uno.
+- Requisitos técnicos y deseables, también con su cita, además del nivel, la ubicación,
+  la modalidad y el salario cuando aparecen en la oferta.
+- Qué requisitos técnicos ya cumples y cuáles te faltan, con tu CV o marcándolos a mano.
 - Qué destacar al postular y el enlace a la oferta original.
+- Al comparar ofertas, cuántas completas con cada habilidad que te falta.
+- A cuál de tus ofertas postular primero y cuál dejar para después.
+- Un aviso cuando la página dice que la convocatoria ya cerró, con su cita.
+- Un simulador de entrevista por puesto o por oferta, con preguntas cada vez más difíciles.
+  Las preguntas y las guías están escritas por reglas. Si hay un modelo conectado, comenta tu
+  primer intento y te hace una repregunta.
+- Tus dos intentos lado a lado, con lo que agregaste resaltado.
 
 ## Inicio rápido
 
@@ -41,11 +56,21 @@ La versión de contenedores queda disponible en http://127.0.0.1:8080.
 
 ## Flujo de uso
 
-1. **Pega la oferta.** Usa el enlace público. Si no se puede abrir, selecciona
-   **¿No abre? Pega la descripción.**
-2. **Agrega tu CV, si quieres.** PDF de hasta 2 MB, o escribe tus habilidades.
+1. **Escribe un puesto o pega el enlace de una oferta.** Con un puesto vas directo a la
+   entrevista. Si el enlace no se puede abrir, selecciona **¿El enlace no abre? Pega la
+   descripción.** De LinkedIn sirven los enlaces de una oferta, de una
+   búsqueda, de tus recomendados o de un correo, siempre que apunten a un puesto.
+2. **Agrega tu CV, si quieres.** PDF de hasta 2 MB. Sin CV, luego marcas lo que ya
+   manejas.
 3. **Sigue tu ruta:** ¿es confiable?, lo que piden, lo que te falta, qué destacar y
    postula.
+4. **Practica la entrevista.** Hasta cuatro preguntas por vuelta, de menor a mayor
+   dificultad. No hay notas: ves qué ganó tu segundo intento y qué puedes sumar.
+5. **Agrega otra oferta, si quieres.** Desde la segunda ves tu camino: qué aprender primero
+   y cuántas ofertas completas con eso.
+
+El CV se compara solo con los requisitos técnicos. La carrera, el ciclo, los idiomas y la
+experiencia se muestran con su cita para que los revises tú.
 
 El lector necesita contenido público. Si la página requiere iniciar sesión, bloquea la
 lectura o no entrega texto, puedes pegar la descripción manualmente.
@@ -62,7 +87,14 @@ URL, la descripción enviada o la IP.
 
 El CV se lee en el navegador con PDF.js y se compara con el catálogo de habilidades en
 la misma pestaña: no se envía al servidor. Solo queda en memoria la lista de habilidades
-con su frase de origen, y se borra al cerrar o recargar la pestaña. Las señales de estafa
+con su frase de origen, y se borra al cerrar o recargar la pestaña. Lo único que queda
+guardado en el navegador es si elegiste el modo claro u oscuro.
+
+Las respuestas de la entrevista viven en la pestaña. Solo si hay un modelo conectado, tu
+primer intento va a la API para comentarlo, junto con el puesto, la pregunta y la frase de la
+oferta. No se guarda ni aparece en los registros, y la página lo avisa antes de que respondas.
+
+Las señales de estafa
 son reglas sobre el texto de la oferta: ayudan a detectar riesgos, pero su ausencia no
 garantiza que una oferta sea real.
 
@@ -70,7 +102,8 @@ Para evitar abusos, <code>POST /api/analyze</code> admite 10 análisis por minut
 cliente, 120 por minuto en total y 8 simultáneos. Al superarlos responde 429 o 503
 con <code>Retry-After</code>. La lectura de un enlace tiene un máximo de 20 segundos,
 incluidas las redirecciones. Los límites viven en la memoria de cada réplica y se
-configuran con las variables de <code>.env.example</code>.
+configuran con las variables de <code>.env.example</code>. Los comentarios de la entrevista
+admiten 6 por minuto por cliente y 30 en total.
 
 ## API
 
@@ -97,7 +130,9 @@ Para usar texto manual, reemplaza <code>url</code> por <code>description</code>.
 interfaz ya envía el contexto técnico por defecto; no necesitas configurar roles o un
 perfil para usarla.
 
-La API responde con requisitos detectados, evidencias, datos de la oferta,
+La API responde con requisitos detectados (`technical`, `preferred` y `general`, que reúne
+carrera, ciclo, idiomas y experiencia), situaciones del puesto (`situations`), señales de
+estafa, evidencias, datos de la oferta,
 compatibilidad orientativa, limitaciones y la información necesaria para la guía
 visible en la interfaz.
 
@@ -108,6 +143,8 @@ GET /healthz
 GET /readyz
 GET /api/release
 GET /api/probe
+GET /api/interview           Indica si hay un modelo que comente respuestas
+POST /api/interview/review   Comenta una respuesta de práctica
 ```
 
 Los endpoints heredados de catálogos de vacantes y archivos de versiones no forman
@@ -117,19 +154,37 @@ parte del producto actual.
 
 ```text
 src/
-  App.tsx                 Interfaz React del flujo de tres pasos
-  index.css               Sistema visual y diseño responsive
+  App.tsx                 Inicio y ruta de cinco paradas de cada oferta
+  PathView.tsx            A cuál postular primero y qué aprender
+  InterviewView.tsx       Entrevista, segundo intento y comparación
+  components.tsx          Piezas compartidas: barra superior, CV, requisitos y paradas
+  lib/                    Lectura del CV y textos del resultado
+  index.css               Sistema visual, modo claro y oscuro, y diseño responsive
 server/
   app.mjs                 Rutas HTTP del analizador y health checks
   analyzer.mjs            Extracción, evidencia y cálculo determinista
+  offer-lines.mjs         Frases citables y secciones de la oferta
+  general-requirements.mjs  Carrera, ciclo, idiomas y experiencia
+  offer-alerts.mjs        Señales de posible estafa
+  offer-status.mjs        Aviso de convocatoria cerrada
+  interview-coach.mjs     Comentarios del modelo, con límites, cola y revisión
+  work-situations.mjs     Situaciones del puesto, como trato con clientes
   public-offer.mjs        Lectura segura de ofertas públicas
   model-assets.mjs        Configuración segura de modelos opcionales
   model-runtime.mjs       Adaptador para un runtime local de inferencia
 shared/
+  skills.mjs              Catálogo de habilidades técnicas
+  path.mjs                Orden de lo que conviene aprender
+  decision.mjs            Qué hacer con cada oferta
+  interview.mjs           Preguntas de entrevista por niveles
+  roles.mjs               Casos comunes de cada tipo de puesto
+  progress.mjs            Comparación entre dos intentos
+  linkedin.mjs            Enlaces de LinkedIn que apuntan a una oferta
   release.mjs             Metadatos verificables de la compilación
 tests/
   *.test.mjs              Pruebas unitarias y de contrato
   e2e/                    Flujos reales en escritorio y móvil
+  fixtures/               CV y ofertas inventadas para las pruebas
 ```
 
 La web usa React, TypeScript y Vite, y se sirve con Nginx. La API se ejecuta en un
@@ -158,6 +213,24 @@ los descarga ni inicia el servicio de inferencia. Incluso con un runtime opciona
 requisitos, el salario y las evidencias deben estar respaldados por el texto de la
 oferta; el modelo no decide el puntaje final.
 
+### Comentarios de la entrevista
+
+La práctica funciona sin modelo. Para recibir comentarios, la API usa un servidor
+[llama.cpp](https://github.com/ggml-org/llama.cpp) al que solo ella puede llegar:
+
+```text
+INTERVIEW_MODEL_URL=http://127.0.0.1:8091
+```
+
+En tu computadora, pon esa línea en `.env.local` y ejecuta `npm run dev:model`. El comando no
+descarga nada: busca Gemma 4 E4B en `~/.cache/growpath-models/`, o donde indique
+`INTERVIEW_MODEL_PATH`. Se probó con el archivo de Google `gemma-4-E4B_q4_0-it.gguf`
+(5.2 GB, y unos 4.8 GB de memoria al usarlo).
+
+El modelo solo comenta el primer intento y hace una repregunta. La API atiende una respuesta
+a la vez y descarta los comentarios que ponen notas, prometen contratación o traen cifras que
+no estaban en la pregunta ni en la respuesta.
+
 ## Calidad
 
 ```bash
@@ -169,7 +242,8 @@ docker compose config --quiet
 ```
 
 Las pruebas de navegador cubren el flujo de enlace y texto manual, validaciones,
-retroceso entre pasos y tamaños de escritorio y móvil.
+la comparación de ofertas, la entrevista con y sin modelo, el modo claro y oscuro, y tamaños de
+escritorio y móvil.
 
 ## Límites del producto
 
@@ -177,6 +251,8 @@ retroceso entre pasos y tamaños de escritorio y móvil.
   contratación.
 - Los datos solo se muestran cuando pueden verificarse en el contenido disponible.
 - Una oferta protegida por inicio de sesión puede requerir que pegues la descripción.
+- Las habilidades técnicas salen de un catálogo de tecnología y datos. En otros rubros verás
+  sobre todo el perfil que piden.
 - GrowPath no recomienda vacantes, no rastrea usuarios y no afirma conocer todo el
   mercado laboral.
 
