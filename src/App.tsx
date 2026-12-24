@@ -20,9 +20,11 @@ import {
   offerValue,
   parseResult,
   personalDemonstration,
+  practicePitch,
   quickRead,
   roleProblem,
   safeExternalUrl,
+  sampleQuestion,
   visibleOnCv,
   type AnalysisResult,
   type AnalyzeRequest,
@@ -65,6 +67,8 @@ export default function App() {
   const source = (pasting ? description : target).trim()
   const sourceId = pasting ? 'offer-description' : 'practice-target'
   const isLink = !pasting && looksLikeLink(source)
+  // The button says what will open: the interview for a job, the reading for an offer.
+  const opensPractice = !pasting && !isLink && (Boolean(source) || !offers.length)
   const sourceWarning = isLink ? linkProblem(source) : ''
   // A job title can always be practiced; only offers have a limit.
   const canSubmit = !cvReading && !sourceWarning && !(isFull && (pasting || isLink))
@@ -75,9 +79,9 @@ export default function App() {
     if (view !== 'home') routeTitle.current?.focus()
   }, [view])
 
-  // Asked before the practice, so the page can say where the answers go.
+  // Asked on arrival and again before each practice, so the page only offers the model while it
+  // is on and can say where the answers go.
   useEffect(() => {
-    if (!practicing) return
     let current = true
     fetch('/api/interview', { headers: { Accept: 'application/json' } })
       .then((response) => (response.ok ? response.json() : null))
@@ -391,13 +395,20 @@ export default function App() {
               </div>
             )}
             {canPractice(result) && (
-              <button
-                className="primary-action"
-                type="button"
-                onClick={() => practice(offerView.offer)}
-              >
-                Practicar la entrevista
-              </button>
+              <section className="practice-panel" aria-label="Simular la entrevista">
+                <div>
+                  <p>Te podrían preguntar</p>
+                  <h2>{sampleQuestion(interviewFor(result, cv))}</h2>
+                  <p>{practicePitch(comments)}</p>
+                </div>
+                <button
+                  className="primary-action"
+                  type="button"
+                  onClick={() => practice(offerView.offer)}
+                >
+                  Simular entrevista
+                </button>
+              </section>
             )}
             {cv && (
               <div className="cv-strip">
@@ -578,11 +589,11 @@ export default function App() {
               {cvTip && <p>{cvTip}</p>}
               {canPractice(result) && (
                 <button
-                  className="text-action"
+                  className="ghost-action"
                   type="button"
                   onClick={() => practice(offerView.offer)}
                 >
-                  Practicar cómo contarlo en la entrevista
+                  Practicar cómo contarlo
                 </button>
               )}
             </Stop>
@@ -651,11 +662,9 @@ export default function App() {
             <h1>
               {offers.length
                 ? 'Pega otra oferta y compáralas.'
-                : 'Practica tu entrevista y mejora cada respuesta.'}
+                : 'Simula tu entrevista y mejora cada respuesta.'}
             </h1>
-            {!offers.length && (
-              <p>Si pegas una oferta, también ves si es confiable, qué piden y qué te falta.</p>
-            )}
+            {!offers.length && <p>{practicePitch(comments)}</p>}
           </div>
           {offers.length > 0 && (
             <div className="cv-strip">
@@ -717,7 +726,7 @@ export default function App() {
                   />
                 )}
                 <button className="primary-action" disabled={!canSubmit} type="submit">
-                  Empezar
+                  {opensPractice ? 'Simular entrevista' : 'Revisar oferta'}
                 </button>
               </div>
               {sourceWarning && (
@@ -738,6 +747,11 @@ export default function App() {
                     </button>
                   )}
                 </div>
+              )}
+              {!offers.length && (
+                <p className="note">
+                  Con una oferta también ves si es confiable, qué piden y qué te falta.
+                </p>
               )}
               <button className="text-action" type="button" onClick={switchSource}>
                 {pasting

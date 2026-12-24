@@ -220,12 +220,12 @@ export function PathView({
                     </p>
                     {canPractice(offer.result) && (
                       <button
-                        className="text-action"
+                        className="ghost-action"
                         type="button"
-                        aria-label={`Practicar la entrevista de ${title}`}
+                        aria-label={`Simular entrevista de ${title}`}
                         onClick={() => onPractice(offer.id)}
                       >
-                        Practicar la entrevista
+                        Simular entrevista
                       </button>
                     )}
                   </li>

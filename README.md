@@ -64,8 +64,9 @@ La versión de contenedores queda disponible en http://127.0.0.1:8080.
    manejas.
 3. **Sigue tu ruta:** ¿es confiable?, lo que piden, lo que te falta, qué destacar y
    postula.
-4. **Practica la entrevista.** Hasta cuatro preguntas por vuelta, de menor a mayor
-   dificultad. No hay notas: ves qué ganó tu segundo intento y qué puedes sumar.
+4. **Simula la entrevista.** Hasta cuatro preguntas por vuelta, de menor a mayor
+   dificultad. Si el modelo está encendido, una IA comenta tu primer intento y te
+   repregunta. No hay notas: ves qué ganó tu segundo intento y qué puedes sumar.
 5. **Agrega otra oferta, si quieres.** Desde la segunda ves tu camino: qué aprender primero
    y cuántas ofertas completas con eso.
 
