@@ -809,6 +809,50 @@ test('a failed comment leaves the written guide', async ({ page }) => {
   await expect(page.getByLabel('Mejórala con lo que faltó')).toBeEditable()
 })
 
+test('says how many people are first and shows the guide when there are too many', async ({
+  page,
+}, testInfo) => {
+  let ahead = 2
+  let release = () => {}
+  await page.route('**/api/interview', (route) =>
+    route.fulfill({ json: { comments: true, ahead } }),
+  )
+  await page.route('**/api/interview/review', async (route) => {
+    if (ahead > 2) return route.fulfill({ status: 503, json: { error: 'En espera.', busy: true } })
+    await new Promise<void>((resolve) => (release = resolve))
+    return route.fulfill({
+      json: { comment: 'Contaste cómo saludas.', followUp: '¿Y si hay cola?' },
+    })
+  })
+  await page.goto('/')
+  await page.getByLabel('Puesto o enlace de la oferta').fill('cajero')
+  await page.getByRole('button', { name: 'Simular entrevista' }).click()
+  await page.getByLabel('Tu respuesta').fill('Hola, soy Luis.')
+  await page.getByRole('button', { name: 'Enviar a la IA' }).click()
+  await expect(page.getByRole('status')).toContainText(
+    '2 personas enviaron su respuesta antes que tú',
+  )
+  const retry = page.getByLabel('Mejórala con lo que faltó')
+  await retry.fill('Hola, soy Luis y atendí una bodega.')
+  await noOverflowAt320(page)
+  await page.screenshot({
+    path: `artifacts/entrevista-fila-320-${testInfo.project.name}.png`,
+    fullPage: true,
+  })
+  release()
+  await expect(page.getByRole('status')).toContainText('Contaste cómo saludas.')
+  await expect(retry).toHaveValue('Hola, soy Luis y atendí una bodega.')
+
+  await page.getByRole('button', { name: 'Saltar' }).click()
+  ahead = 3
+  await page.getByLabel('Tu respuesta').fill('Ayudé en una feria.')
+  await page.getByRole('button', { name: 'Enviar a la IA' }).click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Hay varias personas antes que tú, así que esta vez no la comentamos. Guíate por la lista.',
+  )
+  await expect(page.getByLabel('Mejórala con lo que faltó')).toBeEditable()
+})
+
 test('the home field explains what it cannot use and moves a pasted description', async ({
   page,
 }) => {

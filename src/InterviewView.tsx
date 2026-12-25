@@ -5,7 +5,11 @@ import { Topbar } from './components'
 import { formatList } from './lib/analysis'
 
 type Review =
-  { state: 'reading' } | { state: 'ready'; comment: string; followUp: string } | { state: 'failed' }
+  /** `ahead` counts the answers other people sent first. */
+  | { state: 'reading'; ahead: number }
+  | { state: 'ready'; comment: string; followUp: string }
+  | { state: 'busy' }
+  | { state: 'failed' }
 
 /** Both attempts at one question. They only live in this tab. */
 export type Answer = {
@@ -40,7 +44,28 @@ function hasImproved({ kind }: InterviewQuestion, { first, second, compared }: A
 }
 
 const maxAnswer = 1500
-const reviewTimeout = 58_000
+const reviewTimeout = 80_000
+
+function waitText(ahead: number) {
+  if (!ahead)
+    return 'Está leyendo tu respuesta. Suele tardar menos de medio minuto; puedes ir mejorándola.'
+  const others = ahead === 1 ? '1 persona envió' : `${ahead} personas enviaron`
+  return `${others} su respuesta antes que tú, así que puede tardar cerca de un minuto. Puedes ir mejorándola.`
+}
+
+/** How many answers the model has to read first. Zero when the server cannot tell. */
+async function askForLine(signal: AbortSignal) {
+  try {
+    const response = await fetch('/api/interview', {
+      signal,
+      headers: { Accept: 'application/json' },
+    })
+    const { ahead } = (await response.json()) as { ahead?: unknown }
+    return typeof ahead === 'number' && ahead > 0 ? ahead : 0
+  } catch {
+    return 0
+  }
+}
 
 /** The server only answers when its model is on; without it the written points remain. */
 async function askForReview(body: object, signal: AbortSignal): Promise<Review> {
@@ -51,7 +76,12 @@ async function askForReview(body: object, signal: AbortSignal): Promise<Review> 
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(body),
     })
-    const review = (await response.json()) as { comment?: unknown; followUp?: unknown }
+    const review = (await response.json()) as {
+      comment?: unknown
+      followUp?: unknown
+      busy?: unknown
+    }
+    if (review.busy === true) return { state: 'busy' }
     return response.ok && typeof review.comment === 'string' && typeof review.followUp === 'string'
       ? { state: 'ready', comment: review.comment, followUp: review.followUp }
       : { state: 'failed' }
@@ -120,25 +150,35 @@ export function InterviewView({
   function reviewFirst(current: InterviewQuestion, text: string) {
     const first = text.trim()
     const asks = comments && first.length > 0
-    onAnswer(current.id, { first, second: first, review: asks ? { state: 'reading' } : null })
+    onAnswer(current.id, {
+      first,
+      second: first,
+      review: asks ? { state: 'reading', ahead: 0 } : null,
+    })
     focusResult()
     if (!asks) return
     const controller = new AbortController()
     reading.current = controller
     const timeout = window.setTimeout(() => controller.abort(), reviewTimeout)
-    void askForReview(
-      {
-        role: title.slice(0, 120),
-        question: current.sent ?? current.question,
-        quote: current.quote,
-        points: current.points,
-        answer: first,
-      },
-      controller.signal,
-    ).then((review) => {
-      window.clearTimeout(timeout)
-      onAnswer(current.id, { review })
-    })
+    const { signal } = controller
+    void askForLine(signal)
+      .then((ahead) => {
+        if (ahead) onAnswer(current.id, { review: { state: 'reading', ahead } })
+        return askForReview(
+          {
+            role: title.slice(0, 120),
+            question: current.sent ?? current.question,
+            quote: current.quote,
+            points: current.points,
+            answer: first,
+          },
+          signal,
+        )
+      })
+      .then((review) => {
+        window.clearTimeout(timeout)
+        onAnswer(current.id, { review })
+      })
   }
 
   function compare(current: InterviewQuestion, { first, second }: Answer) {
@@ -207,8 +247,7 @@ export function InterviewView({
                 {review.state === 'reading' && (
                   <p className="reading">
                     <span aria-hidden="true" />
-                    Está leyendo tu respuesta. Suele tardar menos de medio minuto; puedes ir
-                    mejorándola.
+                    {waitText(review.ahead)}
                   </p>
                 )}
                 {review.state === 'ready' && (
@@ -219,6 +258,12 @@ export function InterviewView({
                     </p>
                     <p className="note">Lo escribió una IA y puede equivocarse.</p>
                   </>
+                )}
+                {review.state === 'busy' && (
+                  <p>
+                    Hay varias personas antes que tú, así que esta vez no la comentamos. Guíate por
+                    la lista.
+                  </p>
                 )}
                 {review.state === 'failed' && (
                   <p>Esta vez no pudimos comentarla. Guíate por la lista.</p>
