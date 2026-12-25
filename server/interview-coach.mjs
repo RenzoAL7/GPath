@@ -4,7 +4,10 @@ import { clientAddress, clientKey, createRateLimiter } from './rate-limit.mjs'
 // model only words the comment: what it says about the answer is checked here, and the
 // practice keeps working with its written questions when the model is off or busy.
 
-const timeoutMs = 50_000
+// Three answers in a row take up to a minute on our server, so the third one still arrives.
+const timeoutMs = 75_000
+/** With more answers than these first, the written guide is better than the wait. */
+const maxAhead = 2
 const limits = { role: 120, question: 300, quote: 320, answer: 1500, point: 120 }
 const maxComment = 320
 const maxFollowUp = 240
@@ -94,44 +97,6 @@ export function usableReview(value, request) {
   return numbers(both).every((number) => known.has(number)) ? { comment, followUp } : null
 }
 
-/** One answer at a time, with a short line: the processor is shared with other services. */
-export function createQueue({ waiting: maxWaiting = 3 } = {}) {
-  let busy = false
-  const line = []
-  const next = () => {
-    const start = line.shift()
-    if (start) start()
-    else busy = false
-  }
-  return {
-    async run(task, signal) {
-      if (busy) {
-        if (line.length >= maxWaiting) throw new CoachError('Hay varias respuestas en espera.')
-        await new Promise((resolve, reject) => {
-          const leave = () => {
-            const index = line.indexOf(start)
-            if (index < 0) return
-            line.splice(index, 1)
-            reject(new CoachError('La respuesta dejó de esperar.'))
-          }
-          const start = () => {
-            signal?.removeEventListener('abort', leave)
-            resolve()
-          }
-          line.push(start)
-          signal?.addEventListener('abort', leave, { once: true })
-        })
-      }
-      busy = true
-      try {
-        return await task()
-      } finally {
-        next()
-      }
-    },
-  }
-}
-
 export function createCoachLimits({ perClient = 6, global = 30, clientIpHeader = '', now } = {}) {
   const clients = createRateLimiter({ max: perClient, now })
   const everyone = createRateLimiter({ max: global, maxKeys: 1, now })
@@ -159,23 +124,50 @@ function endpoint(value) {
 export function createInterviewCoach({
   url = process.env.INTERVIEW_MODEL_URL,
   fetcher = fetch,
-  queue = createQueue(),
 } = {}) {
   const baseUrl = endpoint(url)
-  if (!baseUrl) return Object.freeze({ available: async () => false })
+  if (!baseUrl) return Object.freeze({ status: async () => ({ comments: false, ahead: null }) })
+  let active = 0
+
+  /**
+   * The model reads one answer at a time and keeps the line for every copy of the API, so only it
+   * can count them all. Null when it was started without `--metrics`.
+   */
+  async function pending() {
+    try {
+      const response = await fetcher(`${baseUrl}/metrics`, { signal: AbortSignal.timeout(1500) })
+      const metrics = response.ok ? await response.text() : ''
+      const [reading, waiting] = ['processing', 'deferred'].map((name) =>
+        metrics.match(new RegExp(`^llamacpp:requests_${name} (\\d+)`, 'm')),
+      )
+      return reading && waiting ? Number(reading[1]) + Number(waiting[1]) : null
+    } catch {
+      return null
+    }
+  }
+
   return Object.freeze({
-    /** Asked before the practice starts, so nobody is told their answer will be read by a model that is off. */
-    async available() {
-      try {
-        return (await fetcher(`${baseUrl}/health`, { signal: AbortSignal.timeout(1500) })).ok
-      } catch {
-        return false
-      }
+    /** Asked before an answer is sent: whether the model is on and how many answers it has first. */
+    async status() {
+      const [comments, ahead] = await Promise.all([
+        fetcher(`${baseUrl}/health`, { signal: AbortSignal.timeout(1500) }).then(
+          ({ ok }) => ok,
+          () => false,
+        ),
+        pending(),
+      ])
+      // The model takes a moment to count a new answer; the ones sent from here are known already.
+      return { comments, ahead: comments && ahead !== null ? Math.max(ahead, active) : null }
     },
     async review(value, signal) {
       const request = parseReviewRequest(value)
       const limit = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])])
-      return queue.run(async () => {
+      const here = active++
+      try {
+        const all = await pending()
+        // Without the count of the other copies, this one keeps a shorter line.
+        if (Math.max(all ?? 0, here) > (all === null ? 1 : maxAhead))
+          throw new CoachError('Hay varias respuestas en espera.', { code: 'coach_busy' })
         let content
         try {
           const response = await fetcher(`${baseUrl}/v1/chat/completions`, {
@@ -204,7 +196,9 @@ export function createInterviewCoach({
         const review = usableReview(content, request)
         if (!review) throw new CoachError('El comentario no fue confiable y no lo mostramos.')
         return review
-      }, limit)
+      } finally {
+        active -= 1
+      }
     },
   })
 }

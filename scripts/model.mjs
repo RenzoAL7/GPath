@@ -13,6 +13,8 @@ if (!existsSync(model)) {
   process.exit(1)
 }
 const args = ['-m', model, '--host', '127.0.0.1', '--port', '8091', '-c', '4096', '-np', '1']
+// Only counts: how many answers are waiting, never what they say.
+args.push('--metrics')
 const child = spawn(
   'llama-server',
   // Without thinking first: it doubled the wait and left some answers empty. Without the

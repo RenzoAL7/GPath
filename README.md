@@ -228,9 +228,10 @@ descarga nada: busca Gemma 4 E4B en `~/.cache/growpath-models/`, o donde indique
 `INTERVIEW_MODEL_PATH`. Se probó con el archivo de Google `gemma-4-E4B_q4_0-it.gguf`
 (5.2 GB, y unos 4.8 GB de memoria al usarlo).
 
-El modelo solo comenta el primer intento y hace una repregunta. La API atiende una respuesta
-a la vez y descarta los comentarios que ponen notas, prometen contratación o traen cifras que
-no estaban en la pregunta ni en la respuesta.
+El modelo solo comenta el primer intento y hace una repregunta. Lee una respuesta a la vez y,
+con `--metrics`, le dice a la API cuántas tiene en espera: la página lo avisa y, si hay más de
+dos antes, muestra la guía escrita de una vez. La API descarta los comentarios que ponen
+notas, prometen contratación o traen cifras que no estaban en la pregunta ni en la respuesta.
 
 ## Calidad
 

@@ -149,6 +149,7 @@ export function createApi({
           const known = error instanceof CoachError || error instanceof AnalysisInputError
           return send(known ? error.status : 503, {
             error: known ? error.message : 'No pudimos comentar tu respuesta ahora.',
+            ...(error.code === 'coach_busy' && { busy: true }),
           })
         }
       }
@@ -162,7 +163,7 @@ export function createApi({
           case '/readyz':
             return send(200, { status: 'ok' })
           case '/api/interview':
-            return send(200, { comments: await coach.available() })
+            return send(200, await coach.status())
           case '/api/release':
             return send(200, { release, environment })
           case '/api/probe':
