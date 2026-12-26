@@ -5,19 +5,34 @@
 </p>
 
 <p align="center">
-  <strong>Practica tu entrevista y mira si la oferta es confiable, qué piden y qué te falta.</strong>
+  <strong>Practica tu entrevista con una IA y mira si una oferta es confiable, qué piden y qué te falta.</strong>
 </p>
 
 <p align="center">
-  <a href="https://gpath.tech">gpath.tech</a>
+  <a href="https://growpath.renzoaguilar.dev">Abrir GrowPath</a>
 </p>
 
-Escribe un puesto, como «cajero», y practica su entrevista: respondes, ves qué faltó, lo
-intentas otra vez y comparas tus dos respuestas.
+![Una IA comenta la respuesta a una pregunta de entrevista para cajero y hace una repregunta](docs/entrevista.png)
+
+Escribe un puesto, como «cajero», y practica su entrevista: respondes, una IA te dice qué
+faltó y te repregunta, lo intentas otra vez y comparas tus dos respuestas.
 
 Con una oferta, GrowPath también arma una ruta de cinco paradas. Puedes pegar un enlace
-HTTPS público o la descripción y, si quieres, agregar tu CV para compararlo. Con dos ofertas o más, hasta cinco, también te dice qué habilidad te conviene
-aprender primero. No necesitas una cuenta.
+HTTPS público o la descripción y, si quieres, agregar tu CV para compararlo. Con dos ofertas
+o más, hasta cinco, también te dice qué habilidad te conviene aprender primero. No necesitas
+una cuenta.
+
+## Lo más interesante por dentro
+
+- **IA propia, sin GPU.** Gemma 4 E4B corre con llama.cpp en un clúster K3s de 4 núcleos ARM.
+  Las respuestas no se envían a un proveedor de IA externo.
+- **La IA no decide.** Los requisitos, las señales de estafa y la comparación salen de reglas,
+  y cada dato cita la frase de la oferta. La IA solo comenta la entrevista, y la API descarta
+  los comentarios que ponen notas, prometen contratación o inventan cifras.
+- **Avisa si hay fila.** El modelo lee una respuesta a la vez. La página dice cuántas personas
+  hay antes y, si son demasiadas, muestra la guía escrita sin hacerte esperar.
+- **Funciona sin la IA.** Si el modelo está apagado, la entrevista sigue con sus guías.
+- **El CV no sale del navegador.** Se lee y se compara en la pestaña.
 
 ## Qué encontrarás
 
@@ -31,8 +46,8 @@ aprender primero. No necesitas una cuenta.
 - A cuál de tus ofertas postular primero y cuál dejar para después.
 - Un aviso cuando la página dice que la convocatoria ya cerró, con su cita.
 - Un simulador de entrevista por puesto o por oferta, con preguntas cada vez más difíciles.
-  Las preguntas y las guías están escritas por reglas. Si hay un modelo conectado, comenta tu
-  primer intento y te hace una repregunta.
+  Las preguntas y las guías salen de reglas; la IA comenta tu primer intento y te hace una
+  repregunta.
 - Tus dos intentos lado a lado, con lo que agregaste resaltado.
 
 ## Inicio rápido
@@ -58,8 +73,8 @@ La versión de contenedores queda disponible en http://127.0.0.1:8080.
 
 1. **Escribe un puesto o pega el enlace de una oferta.** Con un puesto vas directo a la
    entrevista. Si el enlace no se puede abrir, selecciona **¿El enlace no abre? Pega la
-   descripción.** De LinkedIn sirven los enlaces de una oferta, de una
-   búsqueda, de tus recomendados o de un correo, siempre que apunten a un puesto.
+   descripción.** De LinkedIn sirven los enlaces de una oferta, de una búsqueda, de tus
+   recomendados o de un correo, siempre que apunten a un puesto.
 2. **Agrega tu CV, si quieres.** PDF de hasta 2 MB. Sin CV, luego marcas lo que ya
    manejas.
 3. **Sigue tu ruta:** ¿es confiable?, lo que piden, lo que te falta, qué destacar y
@@ -95,9 +110,8 @@ Las respuestas de la entrevista viven en la pestaña. Solo si hay un modelo cone
 primer intento va a la API para comentarlo, junto con el puesto, la pregunta y la frase de la
 oferta. No se guarda ni aparece en los registros, y la página lo avisa antes de que respondas.
 
-Las señales de estafa
-son reglas sobre el texto de la oferta: ayudan a detectar riesgos, pero su ausencia no
-garantiza que una oferta sea real.
+Las señales de estafa son reglas sobre el texto de la oferta: ayudan a detectar riesgos, pero
+su ausencia no garantiza que una oferta sea real.
 
 Para evitar abusos, <code>POST /api/analyze</code> admite 10 análisis por minuto por
 cliente, 120 por minuto en total y 8 simultáneos. Al superarlos responde 429 o 503
@@ -133,9 +147,8 @@ perfil para usarla.
 
 La API responde con requisitos detectados (`technical`, `preferred` y `general`, que reúne
 carrera, ciclo, idiomas y experiencia), situaciones del puesto (`situations`), señales de
-estafa, evidencias, datos de la oferta,
-compatibilidad orientativa, limitaciones y la información necesaria para la guía
-visible en la interfaz.
+estafa, evidencias, datos de la oferta, compatibilidad orientativa, limitaciones y la
+información necesaria para la guía visible en la interfaz.
 
 También están disponibles:
 
@@ -144,7 +157,7 @@ GET /healthz
 GET /readyz
 GET /api/release
 GET /api/probe
-GET /api/interview           Indica si hay un modelo que comente respuestas
+GET /api/interview           Indica si la IA está encendida y cuántas respuestas tiene antes
 POST /api/interview/review   Comenta una respuesta de práctica
 ```
 
@@ -152,6 +165,27 @@ Los endpoints heredados de catálogos de vacantes y archivos de versiones no for
 parte del producto actual.
 
 ## Arquitectura
+
+```mermaid
+flowchart LR
+  persona([Persona]) --> cloudflare[Cloudflare] --> traefik[Traefik]
+  subgraph k3s [Clúster K3s en Oracle Cloud]
+    traefik --> web[Web: React y Nginx]
+    traefik -->|"/api"| api[API: Node.js, 2 copias]
+    api --> gemma[Gemma 4 E4B: llama.cpp]
+  end
+  api -->|"lee la oferta"| oferta([Página pública])
+```
+
+La web usa React, TypeScript y Vite, y se sirve con Nginx. La API es Node.js, y es la única que
+puede llegar al modelo.
+
+En cada pull request, GitHub Actions valida las pruebas, la compilación, los flujos de
+navegador y los contenedores. Al integrar cambios en `main`, publica las imágenes en GHCR y
+abre un pull request en [K3s-Cortex](https://github.com/RenzoAL7/K3s-Cortex), el repositorio
+que describe el clúster. Cuando se fusiona, Argo CD aplica la versión nueva.
+
+### Dónde está cada cosa
 
 ```text
 src/
@@ -188,19 +222,32 @@ tests/
   fixtures/               CV y ofertas inventadas para las pruebas
 ```
 
-La web usa React, TypeScript y Vite, y se sirve con Nginx. La API se ejecuta en un
-contenedor Node.js. En cada pull request, CI valida las pruebas, la compilación, los
-flujos de navegador y los contenedores. Al integrar cambios en `main`, publica las
-imágenes web y API multi-arquitectura en GHCR y propone por separado un pull request de
-promoción GitOps para revisión.
+## La IA de la entrevista
 
-## Modelos opcionales
+En [growpath.renzoaguilar.dev](https://growpath.renzoaguilar.dev), Gemma 4 E4B comenta el primer
+intento de cada pregunta y hace una repregunta. Cuando no hay nadie antes, tarda unos 20
+segundos.
 
-La aplicación funciona sin modelos: no descarga pesos ni inicia un runtime de
-inferencia. Usa extracción reglada y explicaciones basadas en datos verificables.
+Lee una respuesta a la vez y, con `--metrics`, le dice a la API cuántas tiene en espera. Con una
+o dos antes, la página lo avisa; con más, muestra la guía escrita de una vez.
 
-Un despliegue puede conectar un runtime compatible ya disponible y configurar las
-rutas de los modelos solo del lado servidor:
+### Encenderla en tu computadora
+
+La práctica funciona sin el modelo. Para recibir comentarios, la API usa un servidor
+[llama.cpp](https://github.com/ggml-org/llama.cpp). Pon esta línea en `.env.local`:
+
+```text
+INTERVIEW_MODEL_URL=http://127.0.0.1:8091
+```
+
+Luego ejecuta `npm run dev:model`. El comando no descarga nada: busca Gemma 4 E4B en
+`~/.cache/growpath-models/`, o donde indique `INTERVIEW_MODEL_PATH`. Se probó con el archivo de
+Google `gemma-4-E4B_q4_0-it.gguf` (5.2 GB, y unos 4.8 GB de memoria al usarlo).
+
+### Otros modelos opcionales
+
+El análisis de ofertas no necesita modelos y en producción no usa ninguno. Un despliegue puede
+conectar un runtime compatible y configurar sus rutas solo del lado servidor:
 
 ```text
 MODEL_SOURCE=local
@@ -209,29 +256,9 @@ QWEN_MODEL_PATH=/models/qwen3/Qwen3-1.7B-Q4_K_M.gguf
 MODEL_RUNTIME_URL=http://model-runtime:8090
 ```
 
-Los pesos no se versionan en Git ni se incluyen en las imágenes. La configuración no
-los descarga ni inicia el servicio de inferencia. Incluso con un runtime opcional, los
-requisitos, el salario y las evidencias deben estar respaldados por el texto de la
-oferta; el modelo no decide el puntaje final.
-
-### Comentarios de la entrevista
-
-La práctica funciona sin modelo. Para recibir comentarios, la API usa un servidor
-[llama.cpp](https://github.com/ggml-org/llama.cpp) al que solo ella puede llegar:
-
-```text
-INTERVIEW_MODEL_URL=http://127.0.0.1:8091
-```
-
-En tu computadora, pon esa línea en `.env.local` y ejecuta `npm run dev:model`. El comando no
-descarga nada: busca Gemma 4 E4B en `~/.cache/growpath-models/`, o donde indique
-`INTERVIEW_MODEL_PATH`. Se probó con el archivo de Google `gemma-4-E4B_q4_0-it.gguf`
-(5.2 GB, y unos 4.8 GB de memoria al usarlo).
-
-El modelo solo comenta el primer intento y hace una repregunta. Lee una respuesta a la vez y,
-con `--metrics`, le dice a la API cuántas tiene en espera: la página lo avisa y, si hay más de
-dos antes, muestra la guía escrita de una vez. La API descarta los comentarios que ponen
-notas, prometen contratación o traen cifras que no estaban en la pregunta ni en la respuesta.
+Los pesos no se versionan en Git ni se incluyen en las imágenes. Incluso con un modelo
+conectado, los requisitos, el salario y las evidencias deben estar respaldados por el texto de
+la oferta, y el modelo no decide el puntaje final.
 
 ## Calidad
 
@@ -243,9 +270,9 @@ npm run test:e2e
 docker compose config --quiet
 ```
 
-Las pruebas de navegador cubren el flujo de enlace y texto manual, validaciones,
-la comparación de ofertas, la entrevista con y sin modelo, el modo claro y oscuro, y tamaños de
-escritorio y móvil.
+Las pruebas de navegador cubren el flujo de enlace y texto manual, validaciones, la
+comparación de ofertas, la entrevista con y sin modelo, la fila, el modo claro y oscuro, y
+tamaños de escritorio y móvil.
 
 ## Límites del producto
 
