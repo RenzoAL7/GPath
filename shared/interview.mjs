@@ -1,4 +1,4 @@
-import { anyRole, roleFamily } from './roles.mjs'
+import { anyRole, internKind, roleFamily } from './roles.mjs'
 
 // Interview questions for a job title or one offer. They are chosen by rules, so the same
 // input always gives the same questions, and those that come from the offer show its words.
@@ -169,6 +169,55 @@ const opening = {
     'Un motivo concreto para querer este puesto',
   ],
   avoid: 'Contar toda tu vida o leer tu CV en voz alta.',
+}
+
+// Interns are asked about their studies first, because most have no job to talk about yet.
+const internQuestions = {
+  opening: {
+    ...opening,
+    question: 'Cuéntame de ti y por qué quieres hacer tus prácticas aquí.',
+    points: [
+      'Qué estudias, o si ya terminaste la carrera',
+      'Un curso o proyecto que se parezca a este puesto',
+      'Qué quieres aprender aquí, en concreto',
+    ],
+  },
+  project: {
+    id: 'intern-project',
+    kind: 'story',
+    question: 'Cuéntame de un trabajo de la universidad o el instituto que te salió bien.',
+    note: 'La hacen cuando todavía no tienes mucha experiencia.',
+    points: [
+      'De qué trataba y para qué servía',
+      'Qué parte hiciste tú',
+      'Cómo terminó y qué aprendiste',
+    ],
+    avoid: 'Hablar solo de la nota.',
+  },
+  exams: {
+    id: 'intern-exams',
+    kind: 'case',
+    question: 'Se te cruzan los exámenes finales con una entrega del trabajo. ¿Qué haces?',
+    note: 'Es común cuando estudias y practicas a la vez.',
+    points: [
+      'Avisas tus fechas de examen con tiempo',
+      'Qué adelantas o acuerdas con tu jefe',
+      'Cómo te organizas esos días',
+    ],
+    avoid: 'Decir que no te va a pasar.',
+  },
+  whyYou: {
+    id: 'intern-why-you',
+    kind: 'gap',
+    question: 'Todavía tienes poca experiencia. ¿Por qué deberíamos elegirte?',
+    note: 'Quieren ver qué ofreces, no que te disculpes.',
+    points: [
+      'Algo de tus estudios que sirva para el puesto',
+      'Un ejemplo de algo que aprendiste rápido',
+      'Qué te interesa de esta área',
+    ],
+    avoid: 'Decir solo que tienes muchas ganas.',
+  },
 }
 
 function toolQuestion({ technical, quotes, skills }) {
@@ -370,6 +419,7 @@ const once = (list) => {
  */
 export function interviewRounds(offer) {
   const family = roleFamily(offer.role)
+  const intern = internKind(offer.role)
   const profile = once(
     ['experience', 'study', 'language', 'cycle']
       .flatMap((kind) => offer.general.filter((item) => item.kind === kind))
@@ -390,20 +440,29 @@ export function interviewRounds(offer) {
   }))
   const tool = toolQuestion(offer)
   const byLevel = [
-    [opening],
+    [intern ? internQuestions.opening : opening],
     once([
       ...(tool ? [tool] : []),
       ...interleave([profile, ofKind('story')]),
+      ...(intern ? [internQuestions.project] : []),
       ...roleStories,
       // The question about details already asks about a mistake.
       ...(situations.some(({ id }) => id === 'detail') ? [] : [common.mistake]),
     ]),
-    once([...interleave([roleCases, ofKind('case')]), ...anyRole.cases.map(asCase)]),
+    once([
+      ...interleave([
+        roleCases,
+        ofKind('case'),
+        intern === 'student' ? [internQuestions.exams] : [],
+      ]),
+      ...anyRole.cases.map(asCase),
+    ]),
     once([
       ...gapQuestions(offer).slice(0, maxGaps),
+      ...(intern ? [internQuestions.whyYou] : []),
       common.weakness,
-      salaryQuestion(offer),
-      common['why-you'],
+      // The pay of an internship is usually fixed, so it is rarely asked.
+      ...(intern ? [] : [salaryQuestion(offer), common['why-you']]),
       closingQuestion(offer),
       ...(offer.fromRole ? [] : [common.company]),
     ]),

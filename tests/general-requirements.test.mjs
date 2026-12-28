@@ -157,3 +157,27 @@ test('reads hostile text without stalling', () => {
     assert.ok(performance.now() - startedAt < 1_000)
   }
 })
+
+test('says which words of each quote state the requirement', () => {
+  const found = extractOfferFacts(
+    [
+      'Requisitos:',
+      'Estudiante de Ingeniería de Sistemas, Industrial o carreras afines, desde 8vo ciclo.',
+      'Nivel intermedio de inglés.',
+      'Experiencia mínima de 6 meses.',
+    ].join('\n'),
+  ).general
+  assert.deepEqual(
+    found.map(({ name, match }) => [name, match]),
+    [
+      [
+        'Ingeniería de Sistemas, Ingeniería Industrial o afines',
+        'Ingeniería de Sistemas, Industrial o carreras afines',
+      ],
+      ['Desde 8.º ciclo', 'desde 8vo ciclo'],
+      ['Inglés intermedio', 'intermedio de inglés'],
+      ['6 meses o más', '6 meses'],
+    ],
+  )
+  for (const { text, match } of found) assert.ok(text.includes(match), match)
+})

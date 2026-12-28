@@ -142,3 +142,19 @@ test('matches a requirement to its quote through the catalog aliases', () => {
   assert.equal(mentionsSkill('Java', 'Experiencia en JavaScript.'), false)
   assert.equal(mentionsSkill('Otra cosa', 'Pide otra cosa.'), true)
 })
+
+test('recognizes office tools without confusing them with common words', () => {
+  const names = (value) => detectSkills(value).map(({ name }) => name)
+  assert.deepEqual(names('Excel avanzado y SAP MM. Microsoft Office (Word y PowerPoint).'), [
+    'Excel',
+    'Word',
+    'PowerPoint',
+    'SAP',
+  ])
+  assert.deepEqual(names('Manejo de Canva, Meta Ads y Google Analytics.'), [
+    'Google Analytics',
+    'Meta Ads',
+    'Canva',
+  ])
+  assert.deepEqual(names('Respuesta ASAP. Word of mouth. Anuncios de Google. Proyecto Canvas.'), [])
+})

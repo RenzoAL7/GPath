@@ -11,8 +11,8 @@ import {
 } from '../server/interview-coach.mjs'
 
 const request = {
-  role: 'Cajero',
-  question: 'Cierras caja y te faltan S/ 20. ¿Qué haces?',
+  role: 'Asistente de almacén',
+  question: 'El sistema dice que hay 50 cajas y en el almacén cuentan 46. ¿Qué haces?',
   quote: null,
   points: ['A quién le avisas y cuándo'],
   answer: 'Vuelvo a contar.',
@@ -62,7 +62,7 @@ test('rejects comments that promise, score, invent figures or are not a question
   const input = parseReviewRequest(request)
   const check = (changes) => usableReview({ ...good, ...changes }, input)
   assert.ok(check({}))
-  assert.ok(check({ comentario: '**Bien**, revisas los S/ 20 antes de avisar.' }))
+  assert.ok(check({ comentario: '**Bien**, revisas las 46 cajas antes de avisar.' }))
   assert.equal(
     check({ comentario: '**Bien** contado, falta el aviso.' }).comment,
     'Bien contado, falta el aviso.',
@@ -214,7 +214,7 @@ test('the API comments on an answer without writing it in the logs', async (t) =
   const response = await review(request)
   assert.equal(response.status, 200)
   assert.deepEqual(await response.json(), { comment: good.comentario, followUp: good.repregunta })
-  assert.doesNotMatch(JSON.stringify(logs), /Vuelvo a contar|Cajero/)
+  assert.doesNotMatch(JSON.stringify(logs), /Vuelvo a contar|almacén/)
 })
 
 test('the API keeps working without a model and limits repeated requests', async (t) => {

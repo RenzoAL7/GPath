@@ -1,5 +1,5 @@
-// Everyday cases for each kind of job, chosen by the words in its title. They are common
-// situations, not something the offer says, and the practice shows them that way.
+// Everyday cases for each area of a company, chosen by the words in the job title. They are
+// common situations, not something the offer says, and the practice shows them that way.
 
 const word = (source) => new RegExp(`(?<!\\p{L})(?:${source})`, 'iu')
 
@@ -7,7 +7,7 @@ const families = [
   {
     id: 'leader',
     pattern: word(
-      'jef[ea]|supervis|coordinador|gerente|l[ií]der|encargad|director|administrador(?:a)?\\s+de\\s+tienda|team\\s+lead|manager',
+      'jef[ea](?!tura)|supervis|coordinador|gerente|l[ií]der|encargad|director|team\\s+lead|(?<!(?:community|account|project|product)\\s+)manager',
     ),
     stories: ['leadership', 'problems'],
     cases: [
@@ -23,7 +23,7 @@ const families = [
       },
       {
         id: 'leader-late',
-        question: 'Tu mejor trabajador empieza a llegar tarde. ¿Cómo lo manejas?',
+        question: 'Quien mejor rinde en tu equipo empieza a incumplir fechas. ¿Cómo lo manejas?',
         points: [
           'Conversas en privado y preguntas qué pasa',
           'Qué le pides y desde cuándo',
@@ -96,7 +96,7 @@ const families = [
   {
     id: 'tech',
     pattern: word(
-      'desarroll|programador|software|sistemas|backend|frontend|front[-\\s]?end|back[-\\s]?end|full[-\\s]?stack|devops|cloud|developer|tester|qa(?!\\p{L})|web(?!\\p{L})|machine\\s+learning|inteligencia\\s+artificial',
+      'desarroll(?:o\\s+(?:de\\s+)?(?:software|web|sistemas|aplicaciones)|ador)|programador|software|sistemas(?!\\s+(?:integrados|de\\s+gesti[oó]n))|backend|frontend|front[-\\s]?end|back[-\\s]?end|full[-\\s]?stack|devops|cloud|developer|tester|qa(?!\\p{L})|web(?!\\p{L})|ciberseguridad|seguridad\\s+de\\s+la\\s+informaci[oó]n|machine\\s+learning|inteligencia\\s+artificial|ti(?!\\p{L})',
     ),
     stories: ['problems', 'learning'],
     cases: [
@@ -123,184 +123,103 @@ const families = [
     ],
   },
   {
-    id: 'cashier',
-    pattern: word('cajer|caja(?!\\p{L})'),
-    stories: ['teamwork', 'learning'],
-    cases: [
-      {
-        id: 'cashier-missing',
-        question: 'Cierras caja y te faltan S/ 20. ¿Qué haces?',
-        points: [
-          'Vuelves a contar y revisas las operaciones del turno',
-          'A quién le avisas y cuándo',
-          'Qué haces distinto en el siguiente turno',
-        ],
-        avoid: 'Ponerlos de tu bolsillo y no decir nada.',
-      },
-      {
-        id: 'cashier-discount',
-        question:
-          'Hay una cola larga y un cliente insiste en un descuento que no existe. ¿Cómo lo manejas?',
-        points: [
-          'Le explicas con calma por qué no aplica',
-          'Qué alternativa le ofreces',
-          'Cómo haces para que la cola avance',
-        ],
-        avoid: 'Darle el descuento para que se vaya.',
-      },
-    ],
-  },
-  {
-    id: 'food',
-    pattern: word('moz[oa](?!\\p{L})|meser|azafat|cociner|barista|bartender|restaurante|cocina'),
-    stories: ['teamwork', 'learning'],
-    cases: [
-      {
-        id: 'food-wrong-dish',
-        question: 'Llega un plato equivocado a una mesa que ya esperó media hora. ¿Qué haces?',
-        points: [
-          'Te disculpas y dices cuánto va a demorar',
-          'Qué coordinas con la cocina',
-          'Qué les ofreces mientras esperan',
-        ],
-        avoid: 'Echarle la culpa a la cocina delante del cliente.',
-      },
-      {
-        id: 'food-full',
-        question: 'El local está lleno y faltó una persona de tu turno. ¿Cómo te organizas?',
-        points: [
-          'Qué atiendes primero',
-          'Cómo te repartes el trabajo con los demás',
-          'Qué les dices a los clientes que esperan',
-        ],
-        avoid: 'Decir que harías todo solo.',
-      },
-    ],
-  },
-  {
-    id: 'service',
+    id: 'people',
     pattern: word(
-      'atenci[oó]n|recepcion|call\\s?center|teleoperador|servicio\\s+al\\s+cliente|counter|customer|anfitri',
+      'recursos\\s+humanos|rr\\.?\\s?hh|hr(?!\\p{L})|human\\s+resources|gesti[oó]n\\s+(?:humana|de\\s+personas)|talento|selecci[oó]n|reclutamiento|reclutador|bienestar|planillas|n[oó]minas?(?!\\p{L})|capacitaci[oó]n|compensaciones|people(?!\\p{L})',
+    ),
+    stories: ['communication', 'teamwork'],
+    cases: [
+      {
+        id: 'people-wrong-fit',
+        question:
+          'El jefe de un área quiere contratar a alguien que no cumple el perfil. ¿Qué le dices?',
+        points: [
+          'Preguntas qué vio en esa persona',
+          'Qué le muestras de lo que pidió el puesto',
+          'Qué propones, como otra entrevista o una prueba',
+        ],
+        avoid: 'Aceptar sin decir lo que piensas.',
+      },
+      {
+        id: 'people-salary',
+        question: 'Una persona te pregunta cuánto gana su compañero. ¿Qué le respondes?',
+        points: [
+          'Explicas que no puedes compartir ese dato',
+          'Averiguas qué le preocupa de verdad',
+          'Con quién puede conversar sobre su propio sueldo',
+        ],
+        avoid: 'Darle una pista para salir del paso.',
+      },
+    ],
+  },
+  {
+    id: 'finance',
+    pattern: word(
+      'contab|contador|finanz|financ|tesorer|auditor|tribut|impuestos|costos|presupuest|cr[eé]ditos?(?!\\p{L})|cobranza|riesgos|facturaci[oó]n|cuentas\\s+por|banca(?!\\p{L})|inversiones',
+    ),
+    stories: ['problems', 'learning'],
+    cases: [
+      {
+        id: 'finance-mismatch',
+        question: 'Es cierre de mes y una cuenta no cuadra. ¿Qué haces?',
+        points: [
+          'Qué comparas primero para ubicar la diferencia',
+          'A quién le pides el sustento que falta',
+          'Cuándo avisas que el cierre puede demorar',
+        ],
+        avoid: 'Ajustar el monto para que cuadre.',
+      },
+      {
+        id: 'finance-invoice',
+        question: 'Te piden registrar una factura sin sustento porque «es urgente». ¿Qué haces?',
+        points: [
+          'Explicas qué documento falta y por qué',
+          'Qué puedes avanzar mientras llega',
+          'A quién le consultas si insisten',
+        ],
+        avoid: 'Registrarla y buscar el sustento después.',
+      },
+    ],
+  },
+  {
+    id: 'logistics',
+    pattern: word(
+      'log[ií]stic|compras(?!\\p{L})|abastecimiento|almac[eé]n|inventario|supply|procurement|comercio\\s+exterior|importaci|exportaci|distribuci[oó]n|despacho|planeamiento\\s+de\\s+(?:la\\s+)?demanda',
     ),
     stories: ['problems', 'teamwork'],
     cases: [
       {
-        id: 'service-shouting',
-        question: 'Una persona te grita y todavía no entiendes cuál es su problema. ¿Qué haces?',
+        id: 'logistics-supplier',
+        question: 'Un proveedor te avisa que su entrega llegará una semana tarde. ¿Qué haces?',
         points: [
-          'La dejas hablar y repites lo que entendiste',
-          'Qué solución o plazo le das',
-          'Cuándo pides ayuda',
+          'Revisas cuánto stock queda y a quién afecta',
+          'Qué negocias con él o qué otra opción buscas',
+          'A qué áreas les avisas y cuándo',
         ],
-        avoid: 'Pedirle que se calme y nada más.',
+        avoid: 'Avisar recién cuando falte el producto.',
       },
       {
-        id: 'service-unknown',
-        question: 'Te preguntan algo que no sabes y hay gente esperando. ¿Qué respondes?',
+        id: 'logistics-count',
+        question: 'El sistema dice que hay 50 cajas y en el almacén cuentan 46. ¿Qué haces?',
         points: [
-          'Reconoces que lo vas a confirmar',
-          'Dónde o con quién lo averiguas',
-          'Cómo te aseguras de que reciba la respuesta',
-        ],
-        avoid: 'Inventar una respuesta para salir del paso.',
-      },
-    ],
-  },
-  {
-    id: 'sales',
-    pattern: word(
-      'vend|ventas?(?!\\p{L})|comercial|asesor|promotor|impulsador|telemarketing|sales|account\\s+executive',
-    ),
-    stories: ['initiative', 'learning'],
-    cases: [
-      {
-        id: 'sales-expensive',
-        question: 'Un cliente te dice «está muy caro, lo voy a pensar». ¿Qué le respondes?',
-        points: [
-          'Preguntas con qué lo está comparando',
-          'Qué le muestras que sí le sirve a esa persona',
-          'Cómo quedan para volver a hablar',
-        ],
-        avoid: 'Bajar el precio de inmediato.',
-      },
-      {
-        id: 'sales-wrong-product',
-        question: 'Un cliente quiere comprar algo que no le va a servir. ¿Se lo vendes?',
-        points: [
-          'Qué le preguntas para entender qué necesita',
-          'Qué le recomiendas en su lugar',
-          'Por qué te conviene que vuelva',
-        ],
-        avoid: 'Decir que una venta es una venta.',
-      },
-    ],
-  },
-  {
-    id: 'warehouse',
-    pattern: word(
-      'almac[eé]n|log[ií]stic|operari|inventario|despacho|reponedor|producci[oó]n|picking',
-    ),
-    stories: ['teamwork', 'initiative'],
-    cases: [
-      {
-        id: 'warehouse-count',
-        question: 'El sistema dice que hay 50 cajas y tú cuentas 46. ¿Qué haces?',
-        points: [
-          'Vuelves a contar y buscas en otra ubicación',
+          'Pides otro conteo y buscas en otra ubicación',
           'Qué movimientos revisas',
           'A quién le avisas antes de corregir el sistema',
         ],
         avoid: 'Cambiar el número para que cuadre.',
-      },
-      {
-        id: 'warehouse-safety',
-        question: 'Un compañero se salta una regla de seguridad para terminar antes. ¿Qué haces?',
-        points: [
-          'Se lo dices en ese momento, con respeto',
-          'Cuándo lo reportas',
-          'Cómo le ayudas a terminar bien',
-        ],
-        avoid: 'Decir que no es tu problema.',
-      },
-    ],
-  },
-  {
-    id: 'driver',
-    pattern: word('chofer|ch[oó]fer|conductor|repartidor|motorizad|delivery'),
-    stories: ['problems', 'teamwork'],
-    cases: [
-      {
-        id: 'driver-late',
-        question: 'Vas tarde con una entrega y el cliente te llama molesto. ¿Qué le dices?',
-        points: [
-          'Le dices dónde estás y a qué hora llegas',
-          'Qué coordinas con la empresa',
-          'Cómo manejas sin arriesgarte por el apuro',
-        ],
-        avoid: 'Prometer una hora que no puedes cumplir.',
-      },
-      {
-        id: 'driver-nobody',
-        question: 'Llegas con el pedido y nadie lo recibe. ¿Qué haces?',
-        points: [
-          'Cómo intentas ubicar al cliente',
-          'Qué evidencia dejas de que llegaste',
-          'Qué haces con el pedido después',
-        ],
-        avoid: 'Dejarlo en la puerta sin avisar.',
       },
     ],
   },
   {
     id: 'marketing',
     pattern: word(
-      'marketing|publicidad|dise[nñ]|community|comunicaci[oó]n|redes\\s+sociales|contenido|audiovisual',
+      'marketing|mercadeo|publicidad|dise[nñ]|community|comunicaci|redes\\s+sociales|social\\s+media|contenidos?(?!\\p{L})|audiovisual|marcas?(?!\\p{L})|brand|eventos|ux(?!\\p{L})',
     ),
     stories: ['initiative', 'problems'],
     cases: [
       {
         id: 'marketing-comments',
-        question: 'Publicas algo y empiezan a llegar comentarios negativos. ¿Qué haces?',
+        question: 'Publicas algo de la marca y llegan comentarios negativos. ¿Qué haces?',
         points: [
           'Lees qué reclaman antes de responder',
           'Con quién coordinas la respuesta',
@@ -321,107 +240,156 @@ const families = [
     ],
   },
   {
-    id: 'teaching',
-    pattern: word('docente|profesor|maestr[oa]|tutor|auxiliar\\s+de\\s+educaci[oó]n|teacher'),
-    stories: ['communication', 'initiative'],
-    cases: [
-      {
-        id: 'teaching-distracted',
-        question: 'Un estudiante no quiere participar y distrae al resto. ¿Qué haces?',
-        points: [
-          'Cómo te acercas sin exponerlo',
-          'Qué averiguas de lo que le pasa',
-          'Qué cambias en la clase para incluirlo',
-        ],
-        avoid: 'Sacarlo del aula como primera opción.',
-      },
-      {
-        id: 'teaching-parent',
-        question: 'Un padre reclama por la nota de su hijo. ¿Cómo lo conversas?',
-        points: [
-          'Lo escuchas y le muestras los trabajos',
-          'Explicas cómo se evaluó',
-          'Qué plan acuerdan para mejorar',
-        ],
-        avoid: 'Cambiar la nota para evitar el problema.',
-      },
-    ],
-  },
-  {
-    id: 'health',
+    id: 'projects',
     pattern: word(
-      'enfermer|m[eé]dic[oa]|farmac|param[eé]dic|odont[oó]log|psic[oó]log|terapeuta|obstetr|nutricion',
+      'proyectos?(?!\\p{L})|pmo(?!\\p{L})|project|product\\s+(?:owner|manager)|producto(?!\\p{L})|scrum',
     ),
     stories: ['teamwork', 'problems'],
     cases: [
       {
-        id: 'health-waiting',
-        question:
-          'Un familiar te reclama por la demora mientras atiendes a otra persona. ¿Qué haces?',
+        id: 'projects-late',
+        question: 'Faltan dos semanas para la entrega y el proyecto va atrasado. ¿Qué haces?',
         points: [
-          'Qué le dices sin dejar de atender',
-          'Cómo explicas el orden de atención',
-          'A quién le pides apoyo',
+          'Ubicas qué está frenando el avance',
+          'Qué se puede mover o quitar, y con quién lo acuerdas',
+          'Cómo y cuándo lo comunicas',
         ],
-        avoid: 'Ignorarlo hasta terminar.',
+        avoid: 'Decir que todo va bien hasta el último día.',
       },
       {
-        id: 'health-error',
-        question: 'Ves un posible error en una indicación de otra persona. ¿Qué haces?',
+        id: 'projects-scope',
+        question: 'A mitad del proyecto te piden algo que no estaba acordado. ¿Qué respondes?',
         points: [
-          'Te detienes y verificas antes de seguir',
-          'Cómo se lo dices a esa persona',
-          'Dónde lo registras',
+          'Preguntas para qué lo necesitan',
+          'Cuánto tiempo cuesta y qué se movería',
+          'Quién decide y cómo queda por escrito',
         ],
-        avoid: 'Seguir la indicación para no incomodar.',
+        avoid: 'Aceptarlo sin revisar el plazo.',
       },
     ],
   },
   {
-    id: 'security',
-    pattern: word('vigilan|segurid|resguardo'),
+    id: 'operations',
+    pattern: word(
+      'operaciones|procesos|calidad|producci[oó]n|mejora\\s+continua|planta(?!\\p{L})|mantenimiento|seguridad\\s+(?:y\\s+salud|industrial|ocupacional)|ssoma|sst(?!\\p{L})|sistemas\\s+(?:integrados|de\\s+gesti[oó]n)|ingenier[ií]a\\s+industrial',
+    ),
+    stories: ['initiative', 'teamwork'],
+    cases: [
+      {
+        id: 'operations-slow',
+        question: 'Un proceso tarda el doble de lo previsto y nadie sabe por qué. ¿Cómo empiezas?',
+        points: [
+          'Conversas con quienes hacen ese trabajo',
+          'Qué mides para ubicar dónde se demora',
+          'Qué cambio pequeño probarías primero',
+        ],
+        avoid: 'Proponer un cambio sin haber visto el proceso.',
+      },
+      {
+        id: 'operations-quality',
+        question:
+          'Encuentras un producto con fallas justo antes de que salga el pedido. ¿Qué haces?',
+        points: [
+          'Lo separas y avisas antes de que salga',
+          'Cómo revisas si hay más con la misma falla',
+          'Qué propones para que no se repita',
+        ],
+        avoid: 'Dejarlo pasar para no demorar la entrega.',
+      },
+    ],
+  },
+  {
+    id: 'legal',
+    pattern: word('legal|derecho|abogad|jur[ií]dic|compliance|cumplimiento|contratos|societari'),
+    stories: ['communication', 'problems'],
+    cases: [
+      {
+        id: 'legal-contract',
+        question: 'Un área quiere firmar hoy un contrato que no terminaste de revisar. ¿Qué haces?',
+        points: [
+          'Qué revisas primero por ser lo más riesgoso',
+          'Qué plazo le propones al área',
+          'A quién le consultas si insisten en firmar',
+        ],
+        avoid: 'Aprobarlo para no frenar al área.',
+      },
+      {
+        id: 'legal-plain-words',
+        question: 'Te piden explicar un riesgo legal a alguien de otra área. ¿Cómo lo haces?',
+        points: [
+          'Qué puede pasar, en palabras simples',
+          'Un ejemplo de su propio trabajo',
+          'Qué le recomiendas hacer',
+        ],
+        avoid: 'Citar artículos de la ley y quedarte ahí.',
+      },
+    ],
+  },
+  {
+    id: 'service',
+    pattern: word(
+      'atenci[oó]n|recepcion|call\\s?center|contact\\s+center|servicio\\s+al\\s+cliente|experiencia\\s+del\\s+cliente|customer|post\\s?venta',
+    ),
     stories: ['problems', 'teamwork'],
     cases: [
       {
-        id: 'security-access',
+        id: 'service-ignored',
         question:
-          'Alguien quiere entrar sin identificarse y dice que conoce al gerente. ¿Qué haces?',
+          'Un cliente te escribe molesto porque nadie le responde hace tres días. ¿Qué haces?',
         points: [
-          'Mantienes la regla con buen trato',
-          'Con quién confirmas',
-          'Qué anotas de lo que pasó',
+          'Te disculpas y confirmas cuál es su problema',
+          'Qué revisas antes de prometerle algo',
+          'Qué plazo le das y cómo haces que se cumpla',
         ],
-        avoid: 'Dejarlo pasar para no tener problemas.',
+        avoid: 'Responderle con un mensaje copiado.',
       },
       {
-        id: 'security-noise',
-        question: 'Escuchas un ruido extraño y estás solo en el turno. ¿Qué haces primero?',
+        id: 'service-unknown',
+        question:
+          'Un cliente te pregunta algo que no sabes y quiere la respuesta ya. ¿Qué le dices?',
         points: [
-          'Avisas antes de acercarte',
-          'Qué revisas sin ponerte en riesgo',
-          'Qué reportas al final',
+          'Reconoces que lo vas a confirmar',
+          'Dónde o con quién lo averiguas',
+          'Cómo te aseguras de que reciba la respuesta',
         ],
-        avoid: 'Ir a ver sin avisar a nadie.',
+        avoid: 'Inventar una respuesta para salir del paso.',
+      },
+    ],
+  },
+  {
+    id: 'sales',
+    pattern: word(
+      'vend|ventas?(?!\\p{L})|comercial|asesor|ejecutiv|televentas|sales|account|kam(?!\\p{L})|business\\s+development|negocios',
+    ),
+    stories: ['initiative', 'learning'],
+    cases: [
+      {
+        id: 'sales-expensive',
+        question: 'Un cliente te dice «está muy caro, lo voy a pensar». ¿Qué le respondes?',
+        points: [
+          'Preguntas con qué lo está comparando',
+          'Qué le muestras que sí le sirve a ese cliente',
+          'Cómo quedan para volver a hablar',
+        ],
+        avoid: 'Bajar el precio de inmediato.',
+      },
+      {
+        id: 'sales-wrong-product',
+        question: 'Un cliente quiere comprar algo que no le va a servir. ¿Se lo vendes?',
+        points: [
+          'Qué le preguntas para entender qué necesita',
+          'Qué le recomiendas en su lugar',
+          'Por qué te conviene que vuelva',
+        ],
+        avoid: 'Decir que una venta es una venta.',
       },
     ],
   },
   {
     id: 'office',
-    pattern: word(
-      'administra|asistente|secretari|contab|contador|finanz|auxiliar|tesorer|recursos\\s+humanos|rr\\.?\\s?hh|planillas|facturaci[oó]n',
-    ),
+    pattern: word('administra|asistente|secretari|auxiliar|oficina|gerencia|back\\s?office'),
     stories: ['problems', 'teamwork'],
     cases: [
-      {
-        id: 'office-urgent-payment',
-        question: 'Te piden por correo un pago urgente y algo no te cuadra. ¿Qué haces?',
-        points: [
-          'Confirmas por otro medio con quien lo pidió',
-          'Qué revisas de los datos del pago',
-          'A quién le avisas si parece un engaño',
-        ],
-        avoid: 'Pagar rápido porque dice urgente.',
-      },
       {
         id: 'office-all-today',
         question: 'Tres personas te piden algo «para hoy» y no llegas con todo. ¿Qué haces?',
@@ -431,6 +399,16 @@ const families = [
           'Qué les dices a quienes van a esperar',
         ],
         avoid: 'Decirles que sí a todos.',
+      },
+      {
+        id: 'office-urgent-payment',
+        question: 'Te piden por correo un pago urgente y algo no te cuadra. ¿Qué haces?',
+        points: [
+          'Confirmas por otro medio con quien lo pidió',
+          'Qué revisas de los datos del pago',
+          'A quién le avisas si parece un engaño',
+        ],
+        avoid: 'Pagar rápido porque dice urgente.',
       },
     ],
   },
@@ -468,4 +446,14 @@ export function roleFamily(title) {
   return families.find(({ pattern }) => pattern.test(title ?? '')) ?? anyRole
 }
 
-export const everyRole = [...families, anyRole]
+const internship = word(
+  'practicante|(?<!buenas\\s+)pr[aá]cticas(?!\\p{L})|pasant|becari|intern(?:ship)?(?!\\p{L})',
+)
+// In Peru a "practicante profesional" already finished the degree, so exams do not apply.
+const graduate = /(?<!pre[-\s]?)profesional/iu
+
+/** 'student', 'graduate' or null when the job is not an internship. */
+export function internKind(title) {
+  if (!internship.test(title ?? '')) return null
+  return graduate.test(title) ? 'graduate' : 'student'
+}
