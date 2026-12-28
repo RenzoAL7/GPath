@@ -3,11 +3,11 @@ import { FiMoon, FiSun } from 'react-icons/fi'
 import { cvSkill } from './lib/analysis'
 import type { CvProfile } from './lib/cv'
 
-export function Logo() {
+function Logo({ name = true }: { name?: boolean }) {
   return (
     <a className="brand" href="/" aria-label="Ir al inicio de GrowPath">
       <img src="/gpath-mark.svg" alt="" width="34" height="34" />
-      <span className="brand-name">GrowPath</span>
+      {name && <span className="brand-name">GrowPath</span>}
     </a>
   )
 }
@@ -49,13 +49,15 @@ function ThemeToggle() {
   )
 }
 
-export function Topbar({ children }: { children?: ReactNode }) {
+/** With a title, the job being practiced takes the place of the name next to the logo. */
+export function Topbar({ title, children }: { title?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="topbar">
-      <Logo />
+    <div className="topbar">
+      <Logo name={!title} />
+      {title && <div className="topbar-title">{title}</div>}
       <ThemeToggle />
       {children}
-    </header>
+    </div>
   )
 }
 
@@ -67,7 +69,6 @@ export function CvPicker({
   onFile,
   onSkills,
   onRemove,
-  brief = false,
 }: {
   id: string
   cv: CvProfile | null
@@ -76,8 +77,6 @@ export function CvPicker({
   onFile: (file: File) => void
   onSkills: (value: string) => void
   onRemove: () => void
-  /** Offers only the PDF, until one fails and writing the skills becomes useful. */
-  brief?: boolean
 }) {
   const [writing, setWriting] = useState(false)
   const [skills, setSkills] = useState('')
@@ -107,9 +106,10 @@ export function CvPicker({
         }}
       />
       <label className="cv-drop" htmlFor={id}>
-        {reading ? 'Leyendo tu CV…' : 'Elegir PDF'}
+        {reading ? 'Leyendo tu CV…' : 'Elegir mi CV en PDF'}
       </label>
-      {(!brief || error || writing) && (
+      {/* Writing the skills is only useful once a PDF could not be read. */}
+      {(error || writing) && (
         <button
           className="text-action"
           type="button"
@@ -149,55 +149,6 @@ export function CvPicker({
   )
 }
 
-export function Requirement({
-  name,
-  kind,
-  quote,
-  cv,
-  open,
-  onToggle,
-}: {
-  name: string
-  kind: string
-  quote: string | null
-  cv: CvProfile | null
-  open: boolean
-  onToggle: () => void
-}) {
-  const owned = cvSkill(name, cv)
-  return (
-    <li className="requirement">
-      <button aria-expanded={open} type="button" onClick={onToggle}>
-        <span className="requirement-name">
-          {name} <small>{kind}</small>
-        </span>
-        {cv ? (
-          <span className={`status ${owned ? 'has' : 'missing'}`}>
-            <span aria-hidden="true">{owned ? '✓ ' : '○ '}</span>
-            {owned ? 'Lo tienes' : 'Te falta'}
-          </span>
-        ) : (
-          <span className="see-quote">{open ? 'Ocultar cita' : 'Ver cita'}</span>
-        )}
-      </button>
-      {open && (
-        <div className="requirement-quotes">
-          <p>
-            <strong>En la oferta:</strong>{' '}
-            {quote ? <mark>{quote}</mark> : 'Detectado en el texto, sin cita disponible.'}
-          </p>
-          {cv && (
-            <p>
-              <strong>{cv.source === 'pdf' ? 'En tu CV:' : 'Tus habilidades:'}</strong>{' '}
-              {!owned ? 'no lo encontramos.' : (owned.line ?? 'lo indicaste tú.')}
-            </p>
-          )}
-        </div>
-      )}
-    </li>
-  )
-}
-
 export function Stop({
   id,
   number,
@@ -234,11 +185,14 @@ export function SkillChecks({
   legend,
   skills,
   cv,
+  kindOf,
   onToggle,
 }: {
   legend: string
   skills: string[]
   cv: CvProfile | null
+  /** Says whether the offer demands each skill or only prefers it. */
+  kindOf?: (name: string) => string
   onToggle: (name: string) => void
 }) {
   return (
@@ -251,7 +205,10 @@ export function SkillChecks({
             checked={Boolean(cvSkill(name, cv))}
             onChange={() => onToggle(name)}
           />
-          {name}
+          <span>
+            {name}
+            {kindOf && <small> {kindOf(name)}</small>}
+          </span>
         </label>
       ))}
     </fieldset>

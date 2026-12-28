@@ -12,10 +12,11 @@
   <a href="https://growpath.renzoaguilar.dev">Abrir GrowPath</a>
 </p>
 
-![Una IA comenta la respuesta a una pregunta de entrevista para cajero y hace una repregunta](docs/entrevista.png)
+![Una IA comenta la respuesta de una persona que postula a practicante de datos y le hace una repregunta](docs/entrevista.png)
 
-Escribe un puesto, como «cajero», y practica su entrevista: respondes, una IA te dice qué
-faltó y te repregunta, lo intentas otra vez y comparas tus dos respuestas.
+Es para quien busca prácticas o trabajo en una empresa. Escribe un puesto, como «practicante
+de marketing», y practica su entrevista: respondes, una IA te dice qué faltó y te repregunta,
+lo intentas otra vez y comparas tus dos respuestas.
 
 Con una oferta, GrowPath también arma una ruta de cinco paradas. Puedes pegar un enlace
 HTTPS público o la descripción y, si quieres, agregar tu CV para compararlo. Con dos ofertas

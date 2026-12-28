@@ -45,6 +45,7 @@ function hasImproved({ kind }: InterviewQuestion, { first, second, compared }: A
 
 const maxAnswer = 1500
 const reviewTimeout = 80_000
+const emptyWarning = 'Escribe tu respuesta, aunque sea corta.'
 
 function waitText(ahead: number) {
   if (!ahead)
@@ -113,10 +114,12 @@ export function InterviewView({
   const [round, setRound] = useState(0)
   const [step, setStep] = useState(0)
   const [fromSummary, setFromSummary] = useState(false)
-  const [unchanged, setUnchanged] = useState(false)
+  const [warning, setWarning] = useState('')
+  /** The furthest question opened in this round, so people can go back to any of them. */
+  const [reached, setReached] = useState(0)
   const heading = useRef<HTMLHeadingElement | null>(null)
   const result = useRef<HTMLHeadingElement | null>(null)
-  const retry = useRef<HTMLTextAreaElement | null>(null)
+  const field = useRef<HTMLTextAreaElement | null>(null)
   const moved = useRef(false)
   const reading = useRef<AbortController | null>(null)
 
@@ -135,7 +138,8 @@ export function InterviewView({
     // Nobody is waiting for the previous comment anymore, so the model is freed.
     reading.current?.abort()
     moved.current = true
-    setUnchanged(false)
+    setWarning('')
+    setReached(nextRound === round ? Math.max(reached, nextStep) : nextStep)
     setRound(nextRound)
     setStep(nextStep)
   }
@@ -181,141 +185,224 @@ export function InterviewView({
       })
   }
 
+  function warn(message: string) {
+    setWarning(message)
+    field.current?.focus()
+  }
+
   function compare(current: InterviewQuestion, { first, second }: Answer) {
-    if (!second.trim() || sameAnswer(first ?? '', second)) {
-      setUnchanged(true)
-      retry.current?.focus()
-      return
-    }
-    setUnchanged(false)
+    if (!second.trim()) return warn(emptyWarning)
+    if (sameAnswer(first ?? '', second))
+      return warn('Todavía es igual a la primera. Agrega algo antes de comparar.')
+    setWarning('')
     onAnswer(current.id, { second: second.trim(), compared: true })
     focusResult()
   }
 
   const nextLabel = fromSummary
-    ? 'Volver a mi camino'
+    ? 'Volver al resumen'
     : step === questions.length - 1
-      ? 'Ver mi camino'
+      ? 'Ver el resumen'
       : 'Siguiente pregunta'
 
+  function renderLevels() {
+    return (
+      <nav className="levels" aria-label="Preguntas de esta vuelta">
+        <ol>
+          {questions.map((item, index) => {
+            const here = index === step
+            const { compared } = answerOf(item.id)
+            const state = here
+              ? 'Estás aquí'
+              : compared
+                ? 'Lista'
+                : index < reached
+                  ? 'Saltada'
+                  : 'Falta'
+            const label = (
+              <>
+                <strong>{levels[item.level - 1]}</strong> <span>{state}</span>
+              </>
+            )
+            return (
+              <li key={item.id} className={here ? 'here' : compared ? 'done' : undefined}>
+                {!here && (compared || index <= reached) ? (
+                  <button type="button" onClick={() => goTo(index)}>
+                    {label}
+                  </button>
+                ) : (
+                  <div aria-current={here ? 'step' : undefined}>{label}</div>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      </nav>
+    )
+  }
+
+  /** The same box for both attempts: one field, one main button and a way out. */
+  function renderComposer({
+    id,
+    label,
+    value,
+    note,
+    actionLabel,
+    skipLabel,
+    onChange,
+    onAction,
+    onSkip,
+  }: {
+    id: string
+    label: string
+    value: string
+    note?: string
+    actionLabel: string
+    skipLabel: string
+    onChange: (value: string) => void
+    onAction: () => void
+    onSkip: () => void
+  }) {
+    return (
+      <div className="composer">
+        <label htmlFor={id}>{label}</label>
+        <textarea
+          id={id}
+          key={id}
+          ref={field}
+          rows={5}
+          maxLength={maxAnswer}
+          aria-describedby={warning ? `${id}-warning` : note ? `${id}-note` : undefined}
+          aria-invalid={Boolean(warning)}
+          value={value}
+          onChange={(event) => {
+            setWarning('')
+            onChange(event.target.value)
+          }}
+        />
+        {warning && (
+          <p className="form-warning" id={`${id}-warning`} role="alert">
+            {warning}
+          </p>
+        )}
+        <div className="composer-actions">
+          <button className="primary-action" type="button" onClick={onAction}>
+            {actionLabel}
+          </button>
+          <button className="text-action" type="button" onClick={onSkip}>
+            {skipLabel}
+          </button>
+        </div>
+        {note && (
+          <p className="note" id={`${id}-note`}>
+            {note}
+          </p>
+        )}
+      </div>
+    )
+  }
+
   function renderFirst(current: InterviewQuestion, answer: Answer) {
+    return renderComposer({
+      id: `answer-${current.id}`,
+      label: 'Tu respuesta',
+      value: answer.text,
+      note: comments
+        ? 'La lee una IA en nuestro servidor, solo para comentarla. No se guarda.'
+        : 'No sale de esta pestaña.',
+      actionLabel: comments ? 'Enviar a la IA' : 'Revisar mi respuesta',
+      skipLabel: 'No sé qué responder',
+      onChange: (text) => onAnswer(current.id, { text }),
+      onAction: () => (answer.text.trim() ? reviewFirst(current, answer.text) : warn(emptyWarning)),
+      onSkip: () => {
+        setWarning('')
+        reviewFirst(current, '')
+      },
+    })
+  }
+
+  function renderGuide(current: InterviewQuestion) {
     return (
       <>
-        <div className="interview-answer">
-          <label htmlFor="interview-answer">Tu respuesta</label>
-          <textarea
-            id="interview-answer"
-            key={current.id}
-            rows={5}
-            maxLength={maxAnswer}
-            aria-describedby="interview-answer-note"
-            value={answer.text}
-            onChange={(event) => onAnswer(current.id, { text: event.target.value })}
-          />
-          <p className="note" id="interview-answer-note">
-            {comments
-              ? 'La lee una IA en nuestro servidor, solo para comentarla. No se guarda.'
-              : 'No sale de esta pestaña.'}
-          </p>
-        </div>
-        <button
-          className="primary-link"
-          type="button"
-          onClick={() => reviewFirst(current, answer.text)}
-        >
-          {!answer.text.trim()
-            ? 'No sé qué responder'
-            : comments
-              ? 'Enviar a la IA'
-              : 'Revisar mi respuesta'}
-        </button>
+        <ul>
+          {current.points.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+        <p>
+          <strong>Evita:</strong> {current.avoid}
+        </p>
       </>
     )
   }
 
   function renderSecond(current: InterviewQuestion, answer: Answer) {
     const { first, review } = answer
+    // The written guide takes the place of a comment that is not coming.
+    const guided = !review || review.state === 'busy' || review.state === 'failed'
     return (
       <>
-        <div className="interview-review">
-          {review && (
-            <div className="coach">
-              <h3 ref={result} tabIndex={-1}>
-                Comentario de la IA
-              </h3>
-              <div role="status">
-                {review.state === 'reading' && (
-                  <p className="reading">
-                    <span aria-hidden="true" />
-                    {waitText(review.ahead)}
-                  </p>
-                )}
-                {review.state === 'ready' && (
-                  <>
-                    <p>{review.comment}</p>
-                    <p>
-                      <strong>Te repregunta:</strong> {review.followUp}
-                    </p>
-                    <p className="note">Lo escribió una IA y puede equivocarse.</p>
-                  </>
-                )}
-                {review.state === 'busy' && (
-                  <p>
-                    Hay varias personas antes que tú, así que esta vez no la comentamos. Guíate por
-                    la lista.
-                  </p>
-                )}
-                {review.state === 'failed' && (
-                  <p>Esta vez no pudimos comentarla. Guíate por la lista.</p>
-                )}
-              </div>
+        {first && (
+          <div className="bubble mine">
+            <strong>Tu primer intento</strong>
+            <p>{first}</p>
+          </div>
+        )}
+        {review && (
+          <div className="bubble reply band">
+            <h3 ref={result} tabIndex={-1}>
+              Comentario de la IA
+            </h3>
+            <div role="status">
+              {review.state === 'reading' && (
+                <p className="reading">
+                  <span aria-hidden="true" />
+                  {waitText(review.ahead)}
+                </p>
+              )}
+              {review.state === 'ready' && (
+                <>
+                  <p>{review.comment}</p>
+                  <p className="follow-up">{review.followUp}</p>
+                  <p className="note">Lo escribió una IA y puede equivocarse.</p>
+                </>
+              )}
+              {review.state === 'busy' && (
+                <p>
+                  Hay varias personas antes que tú, así que esta vez no la comentamos. Guíate por la
+                  lista.
+                </p>
+              )}
+              {review.state === 'failed' && (
+                <p>Esta vez no pudimos comentarla. Guíate por la lista.</p>
+              )}
             </div>
-          )}
-          <h3 ref={review ? undefined : result} tabIndex={-1}>
-            Una buena respuesta incluye
-          </h3>
-          <ul>
-            {current.points.map((point) => (
-              <li key={point}>{point}</li>
-            ))}
-          </ul>
-          <p>
-            <strong>Evita:</strong> {current.avoid}
-          </p>
-        </div>
-        <div className="interview-answer">
-          <label htmlFor="interview-retry">
-            {first ? 'Mejórala con lo que faltó' : 'Ahora inténtalo tú'}
-          </label>
-          <textarea
-            id="interview-retry"
-            ref={retry}
-            rows={6}
-            maxLength={maxAnswer}
-            aria-describedby={unchanged ? 'interview-unchanged' : undefined}
-            aria-invalid={unchanged}
-            value={answer.second}
-            onChange={(event) => {
-              setUnchanged(false)
-              onAnswer(current.id, { second: event.target.value })
-            }}
-          />
-          {unchanged && (
-            <p className="form-warning" id="interview-unchanged" role="alert">
-              {first
-                ? 'Todavía es igual a la primera. Agrega algo de la lista.'
-                : 'Escribe tu respuesta, aunque sea corta.'}
-            </p>
-          )}
-        </div>
-        <div className="form-actions">
-          <button className="primary-link" type="button" onClick={() => compare(current, answer)}>
-            Ver qué mejoró
-          </button>
-          <button className="ghost-action" type="button" onClick={next}>
-            {fromSummary ? 'Volver a mi camino' : 'Saltar'}
-          </button>
-        </div>
+          </div>
+        )}
+        {guided && (
+          <div className="guide">
+            <h3 ref={review ? undefined : result} tabIndex={-1}>
+              Una buena respuesta incluye
+            </h3>
+            {renderGuide(current)}
+          </div>
+        )}
+        {renderComposer({
+          id: `retry-${current.id}`,
+          label: first ? 'Mejora tu respuesta' : 'Ahora inténtalo tú',
+          value: answer.second,
+          actionLabel: first ? 'Comparar mis respuestas' : 'Revisar mi respuesta',
+          skipLabel: fromSummary ? 'Volver al resumen' : 'Saltar esta pregunta',
+          onChange: (second) => onAnswer(current.id, { second }),
+          onAction: () => compare(current, answer),
+          onSkip: next,
+        })}
+        {!guided && (
+          <details className="guide">
+            <summary>Ver qué incluye una buena respuesta</summary>
+            {renderGuide(current)}
+          </details>
+        )}
       </>
     )
   }
@@ -368,16 +455,16 @@ export function InterviewView({
             </p>
           )}
         </div>
-        <div className="form-actions">
-          <button className="primary-link" type="button" onClick={next}>
+        <div className="composer-actions">
+          <button className="primary-action" type="button" onClick={next}>
             {nextLabel}
           </button>
           <button
-            className="ghost-action"
+            className="text-action"
             type="button"
             onClick={() => {
               onAnswer(current.id, { compared: false })
-              window.requestAnimationFrame(() => retry.current?.focus())
+              window.requestAnimationFrame(() => field.current?.focus())
             }}
           >
             Mejorarla más
@@ -391,14 +478,6 @@ export function InterviewView({
     const answer = answerOf(current.id)
     return (
       <section className="interview" aria-labelledby="interview-question">
-        <p className="interview-progress">
-          <span className="meter" aria-hidden="true">
-            {questions.map(({ id }, index) => (
-              <i key={id} className={index <= step ? 'on' : undefined} />
-            ))}
-          </span>
-          Pregunta {step + 1} de {questions.length} · {levels[current.level - 1]}
-        </p>
         <h2 id="interview-question" ref={heading} tabIndex={-1}>
           {current.question}
         </h2>
@@ -419,11 +498,7 @@ export function InterviewView({
           : answer.compared
             ? renderComparison(current, answer)
             : renderSecond(current, answer)}
-        {step > 0 && !fromSummary && (
-          <button className="text-action" type="button" onClick={() => goTo(step - 1)}>
-            Pregunta anterior
-          </button>
-        )}
+        <p className="note">Tus respuestas se borran al cerrar o recargar esta pestaña.</p>
       </section>
     )
   }
@@ -479,66 +554,38 @@ export function InterviewView({
             )
           })}
         </ol>
-        <div className="form-actions">
-          {round + 1 < rounds.length && (
-            <button className="primary-link" type="button" onClick={() => goTo(0, round + 1)}>
-              Seguir con otras preguntas
-            </button>
-          )}
-          <button className="ghost-action" type="button" onClick={onBack}>
-            {backLabel}
+        {round + 1 < rounds.length && (
+          <button className="primary-action" type="button" onClick={() => goTo(0, round + 1)}>
+            Seguir con otras preguntas
           </button>
-        </div>
+        )}
       </section>
     )
   }
 
   return (
     <div className="page">
-      <section className="band route-band">
-        <div className="band-inner">
-          <Topbar>
+      <header className="band">
+        <div className="band-inner practice-band">
+          <Topbar
+            title={
+              <>
+                <h1 ref={titleRef} tabIndex={-1}>
+                  {title}
+                </h1>
+                <p>{comments ? 'Entrevista simulada con IA' : 'Entrevista simulada'}</p>
+              </>
+            }
+          >
             <button className="ghost-action" type="button" onClick={onBack}>
               {backLabel}
             </button>
           </Topbar>
-          <div className="route-title">
-            <h1 ref={titleRef} tabIndex={-1}>
-              Simula tu entrevista
-            </h1>
-            <p>
-              <span>{title}</span>
-              {comments && ' · Con comentarios de una IA'}
-            </p>
-          </div>
         </div>
-      </section>
-      <main className="route">
-        <div className="path">{question ? renderQuestion(question) : renderSummary()}</div>
-        <aside className="route-aside">
-          <section>
-            <h2>Cómo funciona</h2>
-            <p>
-              Respondes, ves qué faltó y lo intentas otra vez. Las preguntas suben de dificultad.
-            </p>
-          </section>
-          <section>
-            <h2>De dónde salen</h2>
-            <p>
-              Son preguntas comunes para este puesto. Si citan la oferta, verás la frase. La empresa
-              puede preguntarte otras.
-            </p>
-          </section>
-          <section>
-            <h2>Tus respuestas</h2>
-            <p>
-              {comments
-                ? 'Una IA en nuestro servidor lee tu primer intento para comentarlo. No lo guardamos y tu CV no se envía.'
-                : 'No las enviamos.'}{' '}
-              Se borran al cerrar o recargar esta pestaña.
-            </p>
-          </section>
-        </aside>
+      </header>
+      <main className={question ? 'practice' : 'practice summary'}>
+        {question && renderLevels()}
+        {question ? renderQuestion(question) : renderSummary()}
       </main>
     </div>
   )

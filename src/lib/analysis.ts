@@ -28,6 +28,8 @@ export type GeneralRequirement = {
   name: string
   preferred: boolean
   text: string
+  /** The words of `text` that state it. */
+  match?: string
 }
 
 export type AnalysisResult = {
@@ -68,7 +70,9 @@ function isGeneralRequirement(value: GeneralRequirement) {
   return (
     [value?.kind, value?.label, value?.name, value?.text].every(
       (field) => typeof field === 'string',
-    ) && typeof value.preferred === 'boolean'
+    ) &&
+    typeof value.preferred === 'boolean' &&
+    (value.match === undefined || typeof value.match === 'string')
   )
 }
 
@@ -136,27 +140,6 @@ export function offerTitle(result: AnalysisResult) {
   )
 }
 
-export function careerDirection(result: AnalysisResult) {
-  const context = `${offerTitle(result)} ${result.targetRole.label}`.toLocaleLowerCase('es-PE')
-  if (
-    /(?:datos|data)/.test(context) &&
-    /(?:inteligencia artificial|machine learning|\bia\b|\bml\b)/.test(context)
-  )
-    return 'datos e IA'
-  if (/(?:datos|data|anal[ií]tica|analytics|business intelligence|\bbi\b)/.test(context))
-    return 'datos y analítica'
-  if (/(?:backend|desarrollador|desarrollo|developer|software)/.test(context))
-    return 'desarrollo de software'
-  if (/(?:cloud|devops|infraestructura)/.test(context)) return 'cloud y DevOps'
-  if (/(?:inteligencia artificial|machine learning|\bia\b|\bml\b)/.test(context))
-    return 'IA y machine learning'
-  return null
-}
-
-export function isEntryLevel(result: AnalysisResult) {
-  return /practicante|internship|junior/i.test(result.requirements.level || '')
-}
-
 /** "carrera, ciclo e idioma", each kind once. */
 export function generalLabels(general: GeneralRequirement[]) {
   return formatList([...new Set(general.map(({ label }) => label.toLocaleLowerCase('es')))])
@@ -173,34 +156,6 @@ export function visibleOnCv(general: GeneralRequirement[]) {
   return items.length
     ? `La oferta también pide un perfil: deja a la vista en tu CV ${formatList([...new Set(items)])}.`
     : null
-}
-
-export function quickRead(result: AnalysisResult) {
-  const direction = careerDirection(result)
-  const technical = result.requirements.technical.slice(0, 3)
-  const opening = direction
-    ? isEntryLevel(result)
-      ? `Una oportunidad de entrada en ${direction}`
-      : `Una oferta orientada a ${direction}`
-    : isEntryLevel(result)
-      ? 'Una oportunidad de entrada para ganar experiencia aplicada'
-      : 'Una oferta para sumar experiencia práctica'
-  if (technical.length) return `${opening}, que menciona ${formatList(technical)}.`
-  const { general } = result.requirements
-  return general.length
-    ? `${opening}. No menciona tecnologías, pero sí el perfil que buscan: ${generalLabels(general)}.`
-    : `${opening}. El texto disponible no detalla tecnologías suficientes para valorar el trabajo técnico.`
-}
-
-export function offerValue(result: AnalysisResult) {
-  const technical = result.requirements.technical.length
-  const preferred = result.requirements.preferred.length
-  if (preferred)
-    return `Separa ${preferred === 1 ? 'una habilidad deseable' : `${preferred} habilidades deseables`} de lo esencial, así sabes qué priorizar.`
-  if (technical > 1)
-    return `Combina ${technical} herramientas en un mismo puesto. Pregunta cómo se usan juntas en el trabajo diario.`
-  if (technical === 1) return 'Se centra en una herramienta concreta que podrás explorar a fondo.'
-  return 'El texto permite ubicar el puesto, aunque faltan detalles para valorar qué experiencia ofrece.'
 }
 
 export function evidenceFor(name: string, evidence: Evidence[]) {
@@ -278,7 +233,9 @@ const maxRoleLength = 80
 /** Why a job title cannot be practiced, or an empty string when it can. */
 export function roleProblem(value: string) {
   if (value.length > maxRoleLength) return 'Escribe solo el puesto, o pega la descripción completa.'
-  return (value.match(/\p{L}/gu)?.length ?? 0) < 3 ? 'Escribe el puesto, por ejemplo: cajero.' : ''
+  return (value.match(/\p{L}/gu)?.length ?? 0) < 3
+    ? 'Escribe el puesto, por ejemplo: practicante de marketing.'
+    : ''
 }
 
 /** Nothing is attributed to an offer when the person only wrote a job title. */

@@ -43,6 +43,9 @@ const nextCareer = new RegExp(
   `^(?:\\s*[,;/·()-]\\s*|\\s+(?:y\\/o|y|e|o|u|and|or)\\s+|\\s*\\n\\s*){1,3}(?:(?:carreras?|de|en|la|las)\\s+)*(${careers})${end}`,
   'iu',
 )
+// "Ingeniería de Sistemas, Industrial o Civil" names the word only once.
+const nextBranch =
+  /^(?:\s*[,;/]\s*|\s+(?:y\/o|y|e|o|u)\s+){1,2}(?:de\s+)?(Industrial|Civil|Comercial|Empresarial|Ambiental|El[eé]ctrica|Minas)(?!\p{L})/iu
 // "Informática, Ciberseguridad o carrera afín" goes on after the degrees we know.
 const relatedFields =
   /^\s*(?:[,;/)]|(?:y\/o|y|o|u|e|or|and|a)\s)[^.]{0,90}?(?<!\p{L})(?:af[ií]n(?:es)?|similar(?:es)?|relacionad[oa]s|related\s+fields?)(?!\p{L})/iu
@@ -84,12 +87,25 @@ function careerList(text) {
   if (!first) return null
   const names = [first[0]]
   let rest = text.slice(first.index + first[0].length)
-  for (let match; (match = nextCareer.exec(rest)); rest = rest.slice(match[0].length))
-    names.push(match[1])
+  for (;;) {
+    const branch = names.some((name) => /^ingenier/i.test(name)) && nextBranch.exec(rest)
+    const match = branch || nextCareer.exec(rest)
+    if (!match) break
+    names.push(
+      branch ? `Ingeniería ${/^minas$/i.test(match[1]) ? 'de ' : ''}${match[1]}` : match[1],
+    )
+    rest = rest.slice(match[0].length)
+  }
   const unique = names.filter(
     (name, index) => names.findIndex((other) => sameCareer(other) === sameCareer(name)) === index,
   )
-  return { index: first.index, names: unique, related: relatedFields.test(rest) }
+  const related = relatedFields.exec(rest)
+  return {
+    index: first.index,
+    end: text.length - rest.length + (related?.[0].length ?? 0),
+    names: unique,
+    related: Boolean(related),
+  }
 }
 
 function studyInLine(text) {
@@ -98,7 +114,7 @@ function studyInLine(text) {
     const from = word.index + word[0].length
     const list = careerList(text.slice(from))
     if (list && isDegreeGap(text.slice(from, from + list.index)))
-      return { ...list, index: from + list.index }
+      return { ...list, index: from + list.index, end: from + list.end }
   }
   // "Diseño Gráfico, Comunicación y afines" needs no other cue when it opens the line.
   const list = careerList(text)
@@ -140,12 +156,18 @@ function findStudies(lines) {
           names: block,
           related: false,
           text: `${line.text} ${block.join(', ')}`,
+          match: block.join(', '),
         })
       continue
     }
     const study = studyInLine(line.text)
     if (study && !isDiscarded(line.text, study.index))
-      found.push({ ...study, line, text: line.text })
+      found.push({
+        ...study,
+        line,
+        text: line.text,
+        match: line.text.slice(study.index, study.end),
+      })
   }
 
   const keys = found.map(({ names }) => new Set(names.map(sameCareer)))
@@ -189,7 +211,14 @@ function findDegree(lines) {
     for (const [pattern, name] of degreePatterns) {
       const match = pattern.exec(line.text)
       if (match && !isDiscarded(line.text, match.index))
-        return [{ line, name: name ?? capitalize(match[0].toLowerCase()), text: line.text }]
+        return [
+          {
+            line,
+            name: name ?? capitalize(match[0].toLowerCase()),
+            text: line.text,
+            match: match[0],
+          },
+        ]
     }
   }
   return []
@@ -236,7 +265,8 @@ function findCycles(lines) {
     const match = cycleBefore.exec(text) ?? cycleAfter.exec(text)
     if (!match) {
       const last = lastCycles.exec(text)
-      if (last && studentLine.test(text)) found.push({ line, name: 'Últimos ciclos', text })
+      if (last && studentLine.test(text))
+        found.push({ line, name: 'Últimos ciclos', text, match: last[0] })
       continue
     }
     const numbers = [...match[1].matchAll(new RegExp(ordinal, 'giu'))].map(([value]) =>
@@ -254,10 +284,12 @@ function findCycles(lines) {
       : names.length === 1 && /(?:desde|a\s+partir\s+de)l?\s*(?:el\s+)?$/iu.test(before)
         ? `Desde ${names[0]} ciclo`
         : `${joinWithOr(names)} ciclo`
+    const opening = /(?:desde|a\s+partir\s+de|entre)l?\s*(?:el\s+)?$/iu.exec(before)?.[0] ?? ''
     found.push({
       line,
       name,
       text,
+      match: opening + match[0],
       preferred: /de\s+preferencia|preferentemente/iu.test(text.slice(0, match.index)),
     })
   }
@@ -326,6 +358,11 @@ function findLanguages(lines) {
         name: `${language}${range}`,
         detailed: Boolean(range),
         text,
+        match: after
+          ? text.slice(match.index, from + after.index + after[0].length)
+          : before
+            ? text.slice(Math.max(0, match.index - 28) + before.index, from)
+            : match[0],
       })
     }
   }
@@ -383,7 +420,13 @@ function findExperience(lines) {
     const none = noExperience.exec(text)
     // An advert that promises money "sin experiencia" is not stating a requirement.
     if (none && !/(?<!\p{L})(?:gana|cobra|ingresos)/iu.test(text)) {
-      found.push({ line, name: 'No piden experiencia', text, preferred: false })
+      found.push({
+        line,
+        name: 'No piden experiencia',
+        text,
+        match: none[0],
+        preferred: false,
+      })
       continue
     }
     if (aboutCompany.test(text)) continue
@@ -413,6 +456,7 @@ function findExperience(lines) {
             ? `Hasta ${min} ${unit(min)}`
             : `${min} ${unit(min)}${open ? ' o más' : ''}`,
         text,
+        match: match[0],
       })
       break
     }
@@ -420,7 +464,10 @@ function findExperience(lines) {
   return found
 }
 
-/** Finds what the offer asks from the person. Each row carries its own quote. */
+/**
+ * Finds what the offer asks from the person. Each row carries its own quote in `text`, and
+ * in `match` the words of that quote that state the requirement.
+ */
 export function findGeneralRequirements(allLines) {
   const lines = allLines.map((line) => ({ ...line, text: line.text.slice(0, maxLineLength) }))
   const studies = findStudies(lines).map((study) => ({ ...study, name: careerName(study) }))
@@ -435,12 +482,13 @@ export function findGeneralRequirements(allLines) {
     return rows
       .filter(({ name }) => !names.has(name) && names.add(name))
       .slice(0, maxRows[kind])
-      .map(({ name, text, line, preferred }) => ({
+      .map(({ name, text, match, line, preferred }) => ({
         kind,
         label: labels[kind === 'study' && !studies.length ? 'degree' : kind],
         name,
         preferred: preferred ?? isPreferredLine(line),
         text,
+        match,
       }))
   })
 }

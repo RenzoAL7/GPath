@@ -3,6 +3,22 @@ export const skillCatalog = [
   ['SQL', /\bsql\b/i, ['sql']],
   ['Excel', /\b(?:excel|spreadsheets?)\b/i, ['excel', 'spreadsheet', 'spreadsheets']],
   ['Power BI', /\bpower\s*bi\b/i, ['power bi', 'powerbi']],
+  // "Word" and "SAP" only count when written as names: "word of mouth", "sap" are not tools.
+  ['Word', /\b(?:Word|WORD)\b(?!\s+of\b)/, ['word', 'microsoft word']],
+  ['PowerPoint', /\bpower\s*point\b/i, ['powerpoint', 'power point']],
+  ['SAP', /\bSAP\b/, ['sap']],
+  ['Salesforce', /\bsalesforce\b/i, ['salesforce']],
+  ['HubSpot', /\bhubspot\b/i, ['hubspot']],
+  ['Google Analytics', /\b(?:google analytics|ga4)\b/i, ['google analytics', 'ga4']],
+  ['Google Ads', /\bgoogle ads\b/i, ['google ads']],
+  ['Meta Ads', /\b(?:meta|facebook) ads\b/i, ['meta ads', 'facebook ads']],
+  ['Canva', /\bcanva\b/i, ['canva']],
+  ['Photoshop', /\bphotoshop\b/i, ['photoshop']],
+  ['Illustrator', /\b(?:adobe\s+)?illustrator\b/i, ['illustrator', 'adobe illustrator']],
+  ['Figma', /\bfigma\b/i, ['figma']],
+  ['AutoCAD', /\bauto\s*cad\b/i, ['autocad', 'auto cad']],
+  ['MS Project', /\b(?:ms|microsoft) project\b/i, ['ms project', 'microsoft project']],
+  ['Jira', /\bjira\b/i, ['jira']],
   ['Tableau', /\btableau\b/i, ['tableau']],
   ['Python', /\b(?:python|phyton)\b/i, ['python', 'phyton']],
   ['R', /\b(?:r language|r programming)\b/i, ['r', 'r language', 'r programming']],
@@ -84,9 +100,14 @@ export function detectSkills(value) {
   return found
 }
 
-export function mentionsSkill(name, value) {
+/** The words of the text that name the skill, or null when it is not there. */
+export function skillWords(name, value) {
   const entry = skillCatalog.find(([candidate]) => candidate === name)
-  return entry
-    ? entry[1].test(value)
-    : value.toLocaleLowerCase('es').includes(name.toLocaleLowerCase('es'))
+  if (entry) return entry[1].exec(value)?.[0] ?? null
+  const index = value.toLocaleLowerCase('es').indexOf(name.toLocaleLowerCase('es'))
+  return index < 0 ? null : value.slice(index, index + name.length)
+}
+
+export function mentionsSkill(name, value) {
+  return skillWords(name, value) !== null
 }
